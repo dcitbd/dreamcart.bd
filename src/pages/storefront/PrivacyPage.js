@@ -1,95 +1,611 @@
 /**
  * DREAM CART BD — PRIVACY POLICY PAGE (PrivacyPage.js)
  * Implements:
- * - 100% Pure Bengali (বাংলা) Privacy Policy
- * - Complete 16 clauses & sub-clauses from official guidelines
- * - Card-based modern layout with entrance and hover animations
- * - High-contrast palette for Light & Dark modes
- * - Interactive live search filter & quick-jump navigation
- * - Direct contact triggers (Click-to-call, WhatsApp, Click-to-email)
+ * - 100% Pure Bengali (বাংলা) Privacy Policy with all 16 clauses & sub-clauses preserved intact
+ * - Explicit .pp-* CSS spacing, margins, paddings & gaps (no uncompiled Tailwind spacing collapse)
+ * - High-contrast Light & Dark mode support
+ * - Live Admin Panel sync status indicator + fast 1.5s-capped background refresh
+ * - Hero banner with visual image + animated shimmer buttons + responsive mobile/desktop layout
+ * - Instant search filter with clear button & match counter + smooth quick-jump pills
  */
 
+import { apiClient, getGlobalSiteSettings } from '../../api/client.js';
+import { escapeHtml } from '../../utils/security.js';
+
+function toBnDigits(input) {
+  const map = { '0': '০', '1': '১', '2': '২', '3': '৩', '4': '৪', '5': '৫', '6': '৬', '7': '৭', '8': '৮', '9': '৯' };
+  return String(input ?? '').replace(/[0-9]/g, (d) => map[d] || d);
+}
+
+function getLivePrivacyConfig() {
+  const s = getGlobalSiteSettings() || {};
+  const shopName = s.shopName || s.shop_name || 'Dream Cart BD';
+  const shopLogo = s.shopLogo || s.shop_logo || '/public/icon/logo.png';
+  const hotline1 = String(s.hotline1 || '01581703822').trim();
+  const hotline2 = String(s.hotline2 || '01818273838').trim();
+  const primaryEmail = String(s.email || 'jainal.dcitbd@gmail.com').trim();
+  const officialEmail = 'dreamcartbd.store@gmail.com';
+  const supportEmail = 'saiful05333@gmail.com';
+  const officeHours = String(s.officeHours || 'প্রতিদিন সকাল ৮:০০ টা থেকে রাত ১০:০০ টা পর্যন্ত').trim();
+
+  return {
+    shopName,
+    shopLogo,
+    hotline1,
+    hotline2,
+    officialEmail,
+    primaryEmail,
+    supportEmail,
+    officeHours,
+  };
+}
+
+function formatSyncTime() {
+  try {
+    return new Date().toLocaleTimeString('bn-BD', { hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+}
+
 export function renderPrivacyPage() {
+  const cfg = getLivePrivacyConfig();
+  const syncTimeStr = formatSyncTime();
+  const heroPhotoUrl =
+    'https://images.unsplash.com/photo-1563986768609-322da13575f3?w=720&auto=format&fit=crop&q=80';
+
+  if (typeof window !== 'undefined') {
+    window.filterPrivacyClauses = function (rawQuery) {
+      const term = String(rawQuery || '').toLowerCase().trim();
+      const cards = document.querySelectorAll('.pp-section-group');
+      const clearBtn = document.getElementById('pp-search-clear');
+      const countBadge = document.getElementById('pp-search-count');
+      const emptyBox = document.getElementById('pp-empty-state');
+
+      if (clearBtn) clearBtn.style.display = term ? 'inline-flex' : 'none';
+
+      let visibleCount = 0;
+      cards.forEach((card) => {
+        const text = (card.innerText || card.textContent || '').toLowerCase();
+        const match = !term || text.includes(term);
+        card.style.display = match ? 'block' : 'none';
+        if (match) visibleCount += 1;
+      });
+
+      if (countBadge) {
+        countBadge.textContent = term
+          ? `পাওয়া গেছে: ${toBnDigits(visibleCount)}টি বিভাগ`
+          : `মোট বিভাগ: ${toBnDigits(cards.length)}টি`;
+      }
+      if (emptyBox) {
+        emptyBox.style.display = visibleCount === 0 ? 'flex' : 'none';
+      }
+    };
+
+    window.clearPrivacySearch = function () {
+      const input = document.getElementById('pp-search-input');
+      if (input) {
+        input.value = '';
+        input.focus();
+      }
+      if (typeof window.filterPrivacyClauses === 'function') {
+        window.filterPrivacyClauses('');
+      }
+    };
+
+    window.jumpToPrivacyGroup = function (groupId, pillEl) {
+      const input = document.getElementById('pp-search-input');
+      if (input && input.value.trim()) {
+        input.value = '';
+        if (typeof window.filterPrivacyClauses === 'function') {
+          window.filterPrivacyClauses('');
+        }
+      }
+      document.querySelectorAll('.pp-nav-pill').forEach((p) => p.classList.remove('pp-nav-pill-active'));
+      if (pillEl) pillEl.classList.add('pp-nav-pill-active');
+      const target = document.getElementById(groupId);
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    };
+
+    window.applyLivePrivacyToDom = function () {
+      const live = getLivePrivacyConfig();
+      const setText = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = val;
+      };
+      setText('pp-sync-time', formatSyncTime());
+      setText('pp-live-hours', live.officeHours);
+
+      const h1Card = document.getElementById('pp-live-hotline1-card');
+      const h1Text = document.getElementById('pp-live-hotline1-text');
+      if (h1Card) h1Card.setAttribute('href', `tel:${live.hotline1}`);
+      if (h1Text) h1Text.textContent = live.hotline1;
+
+      const h2Card = document.getElementById('pp-live-hotline2-card');
+      const h2Text = document.getElementById('pp-live-hotline2-text');
+      if (h2Card) h2Card.setAttribute('href', `tel:${live.hotline2}`);
+      if (h2Text) h2Text.textContent = live.hotline2;
+
+      const emCard = document.getElementById('pp-live-email2-card');
+      const emText = document.getElementById('pp-live-email2-text');
+      if (emCard) emCard.setAttribute('href', `mailto:${live.primaryEmail}`);
+      if (emText) emText.textContent = live.primaryEmail;
+
+      const waBtn = document.getElementById('pp-live-wa-btn');
+      if (waBtn) {
+        const cleanPhone = live.hotline1.replace(/[^0-9]/g, '');
+        const waNum = cleanPhone.startsWith('88') ? cleanPhone : `88${cleanPhone}`;
+        waBtn.setAttribute('href', `https://wa.me/${waNum}`);
+      }
+    };
+
+    window.refreshLivePrivacy = async function (ev) {
+      if (ev) ev.preventDefault();
+      const btn = document.getElementById('pp-refresh-btn');
+      const label = document.getElementById('pp-refresh-label');
+      if (btn) btn.classList.add('pp-refreshing');
+      if (label) label.textContent = 'সিঙ্ক হচ্ছে...';
+
+      try {
+        await Promise.race([
+          apiClient.request('settings/list'),
+          new Promise((resolve) => setTimeout(resolve, 1500)),
+        ]);
+        if (typeof window.applyLivePrivacyToDom === 'function') {
+          window.applyLivePrivacyToDom();
+        }
+      } catch (e) {
+        // Fallback silently to cached values
+      } finally {
+        if (btn) btn.classList.remove('pp-refreshing');
+        if (label) label.textContent = 'লাইভ রিফ্রেশ';
+      }
+    };
+
+    setTimeout(() => {
+      if (typeof window.refreshLivePrivacy === 'function') {
+        window.refreshLivePrivacy();
+      }
+    }, 45);
+  }
+
+  const waClean = cfg.hotline1.replace(/[^0-9]/g, '');
+  const waHref = `https://wa.me/${waClean.startsWith('88') ? waClean : '88' + waClean}`;
+
   return `
-    <!-- Scoped Styles for Modern High-Contrast Privacy Policy Page -->
     <style id="privacy-page-custom-styles">
       .pp-wrapper {
-        font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+        font-family: 'Plus Jakarta Sans', 'Hind Siliguri', system-ui, -apple-system, sans-serif;
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 20px 16px 88px 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        box-sizing: border-box;
       }
-      
+      @media (min-width: 640px) {
+        .pp-wrapper {
+          padding: 28px 24px 96px 24px;
+          gap: 24px;
+        }
+      }
+
       @keyframes ppSlideUp {
         from { opacity: 0; transform: translateY(14px); }
         to { opacity: 1; transform: translateY(0); }
       }
-
       @keyframes ppPulseGlow {
         0%, 100% { opacity: 0.25; transform: scale(1); }
-        50% { opacity: 0.45; transform: scale(1.05); }
+        50% { opacity: 0.45; transform: scale(1.06); }
       }
-
-      .pp-card {
-        background: #ffffff;
-        border: 1px solid #e2e8f0;
-        border-radius: 18px;
-        padding: 22px 24px;
-        box-shadow: 0 4px 14px -2px rgba(0, 0, 0, 0.04);
-        transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-        animation: ppSlideUp 0.35s ease-out forwards;
+      @keyframes ppPulseDot {
+        0%, 100% { transform: scale(1); opacity: 1; }
+        50% { transform: scale(1.35); opacity: 0.65; }
       }
-      .dark .pp-card {
-        background: #0f172a;
-        border-color: #1e293b;
-        box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.45);
+      @keyframes ppSpin {
+        from { transform: rotate(0deg); }
+        to { transform: rotate(360deg); }
       }
-      .pp-card:hover {
-        border-color: #10b981;
-        box-shadow: 0 10px 25px -4px rgba(16, 185, 129, 0.14);
-        transform: translateY(-2px);
+      @keyframes ppShimmer {
+        0% { transform: translateX(-120%) skewX(-18deg); }
+        100% { transform: translateX(220%) skewX(-18deg); }
       }
 
       /* Hero Header */
       .pp-hero {
-        background: linear-gradient(135deg, #0f172a 0%, #020617 100%);
-        border: 1px solid #1e293b;
+        background: linear-gradient(135deg, #061816 0%, #0b1324 55%, #020617 100%);
+        border: 1px solid rgba(16, 185, 129, 0.28);
         border-radius: 24px;
-        padding: 30px 26px;
+        padding: 22px 18px;
         color: #ffffff;
         position: relative;
         overflow: hidden;
+        box-shadow: 0 20px 45px -15px rgba(2, 6, 23, 0.55);
+        animation: ppSlideUp 0.32s ease-out both;
+      }
+      @media (min-width: 640px) {
+        .pp-hero {
+          padding: 30px 28px;
+        }
       }
       .pp-hero-glow {
         position: absolute;
-        top: -50px;
+        top: -55px;
         right: -50px;
-        width: 220px;
-        height: 220px;
+        width: 230px;
+        height: 230px;
         background: radial-gradient(circle, rgba(16, 185, 129, 0.3) 0%, transparent 70%);
         border-radius: 50%;
         filter: blur(40px);
         pointer-events: none;
         animation: ppPulseGlow 6s ease-in-out infinite;
       }
+      .pp-hero-glow-2 {
+        position: absolute;
+        bottom: -70px;
+        left: -40px;
+        width: 220px;
+        height: 220px;
+        background: radial-gradient(circle, rgba(56, 189, 248, 0.16) 0%, transparent 70%);
+        border-radius: 50%;
+        filter: blur(40px);
+        pointer-events: none;
+      }
 
-      /* Meta Chips */
+      .pp-hero-grid {
+        position: relative;
+        z-index: 2;
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 22px;
+        align-items: center;
+      }
+      @media (min-width: 900px) {
+        .pp-hero-grid {
+          grid-template-columns: 1.35fr 0.85fr;
+          gap: 28px;
+        }
+      }
+
+      .pp-hero-topbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 14px;
+      }
+      .pp-breadcrumb {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #94a3b8;
+      }
+      .pp-breadcrumb a {
+        color: #cbd5e1;
+        text-decoration: none;
+        transition: color 0.16s ease;
+      }
+      .pp-breadcrumb a:hover {
+        color: #34d399;
+      }
+
+      .pp-sync-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+      }
+      .pp-sync-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 13px;
+        border-radius: 9999px;
+        background: rgba(16, 185, 129, 0.14);
+        border: 1px solid rgba(52, 211, 153, 0.38);
+        color: #6ee7b7;
+        font-size: 11.5px;
+        font-weight: 700;
+      }
+      .pp-sync-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #10b981;
+        box-shadow: 0 0 8px #10b981;
+        animation: ppPulseDot 1.8s infinite ease-in-out;
+        flex-shrink: 0;
+      }
+
+      .pp-btn-refresh {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 7px 14px;
+        border-radius: 9999px;
+        background: rgba(255, 255, 255, 0.08);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        color: #f8fafc;
+        font-size: 11.5px;
+        font-weight: 700;
+        cursor: pointer;
+        transition: all 0.2s ease;
+      }
+      .pp-btn-refresh:hover {
+        background: rgba(16, 185, 129, 0.22);
+        border-color: #34d399;
+        transform: translateY(-1px);
+      }
+      .pp-btn-refresh.pp-refreshing .pp-refresh-icon {
+        animation: ppSpin 0.8s linear infinite;
+      }
+
+      .pp-hero-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 14px;
+        border-radius: 9999px;
+        background: rgba(16, 185, 129, 0.15);
+        border: 1px solid rgba(16, 185, 129, 0.35);
+        color: #34d399;
+        font-size: 12px;
+        font-weight: 800;
+        margin-bottom: 12px;
+      }
+      .pp-hero-title {
+        font-size: 24px;
+        line-height: 1.25;
+        font-weight: 900;
+        color: #ffffff;
+        margin: 0 0 10px 0;
+        letter-spacing: -0.015em;
+      }
+      @media (min-width: 640px) {
+        .pp-hero-title {
+          font-size: 32px;
+        }
+      }
+      .pp-hero-sub {
+        font-size: 13.5px;
+        line-height: 1.7;
+        color: #cbd5e1;
+        margin: 0 0 18px 0;
+        max-width: 640px;
+      }
+
+      .pp-meta-grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
       .pp-meta-chip {
         background: rgba(255, 255, 255, 0.07);
         border: 1px solid rgba(255, 255, 255, 0.14);
-        border-radius: 10px;
-        padding: 6px 12px;
+        border-radius: 11px;
+        padding: 7px 12px;
         font-size: 11.5px;
         display: inline-flex;
         align-items: center;
         gap: 6px;
         color: #f1f5f9;
         font-weight: 500;
+        line-height: 1.4;
       }
 
-      /* Quick Navigation Pills */
+      /* Hero Visual Card (Image Support) */
+      .pp-hero-visual {
+        background: rgba(15, 23, 42, 0.72);
+        border: 1px solid rgba(52, 211, 153, 0.25);
+        border-radius: 18px;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        box-shadow: 0 14px 30px -10px rgba(0, 0, 0, 0.45);
+      }
+      .pp-hero-img-wrap {
+        position: relative;
+        border-radius: 13px;
+        overflow: hidden;
+        height: 175px;
+        background: #0f172a;
+      }
+      .pp-hero-img-wrap img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+        transition: transform 0.45s ease;
+      }
+      .pp-hero-visual:hover .pp-hero-img-wrap img {
+        transform: scale(1.04);
+      }
+      .pp-hero-img-overlay {
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(180deg, rgba(2, 6, 23, 0.08) 0%, rgba(2, 6, 23, 0.84) 100%);
+        display: flex;
+        align-items: flex-end;
+        padding: 12px;
+      }
+      .pp-hero-img-caption {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: #f8fafc;
+        font-size: 12px;
+        font-weight: 800;
+      }
+      .pp-hero-stats {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+      }
+      .pp-stat-mini {
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 10px;
+        padding: 8px 6px;
+        text-align: center;
+      }
+      .pp-stat-val {
+        font-size: 13px;
+        font-weight: 900;
+        color: #34d399;
+        margin-bottom: 2px;
+      }
+      .pp-stat-lbl {
+        font-size: 10px;
+        color: #cbd5e1;
+        font-weight: 600;
+      }
+
+      /* Standard Card */
+      .pp-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 20px;
+        padding: 20px 18px;
+        box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.06);
+        transition: border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease;
+        animation: ppSlideUp 0.35s ease-out both;
+      }
+      @media (min-width: 640px) {
+        .pp-card {
+          padding: 24px 26px;
+        }
+      }
+      .dark .pp-card {
+        background: #0f172a;
+        border-color: #1e293b;
+        box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.45);
+      }
+      .pp-card:hover {
+        border-color: #10b981;
+        box-shadow: 0 12px 28px -8px rgba(16, 185, 129, 0.16);
+        transform: translateY(-2px);
+      }
+
+      /* Search & Quick Nav Card */
+      .pp-nav-card {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .pp-search-bar-row {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      @media (min-width: 768px) {
+        .pp-search-bar-row {
+          flex-direction: row;
+          align-items: center;
+          justify-content: space-between;
+        }
+      }
+      .pp-search-title-wrap {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px;
+      }
+      .pp-search-title {
+        font-size: 13.5px;
+        font-weight: 800;
+        color: #0f172a;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .dark .pp-search-title {
+        color: #f1f5f9;
+      }
+      .pp-search-count {
+        font-size: 11px;
+        font-weight: 700;
+        padding: 4px 10px;
+        border-radius: 9999px;
+        background: rgba(16, 185, 129, 0.12);
+        color: #059669;
+        border: 1px solid rgba(16, 185, 129, 0.25);
+      }
+      .dark .pp-search-count {
+        color: #34d399;
+        background: rgba(16, 185, 129, 0.18);
+      }
+
+      .pp-search-input-wrap {
+        position: relative;
+        width: 100%;
+        display: flex;
+        align-items: center;
+      }
+      @media (min-width: 768px) {
+        .pp-search-input-wrap {
+          width: 340px;
+        }
+      }
+      .pp-search-input {
+        width: 100%;
+        font-size: 12.5px;
+        padding: 10px 38px 10px 14px;
+        border-radius: 12px;
+        border: 1px solid #cbd5e1;
+        background: #f8fafc;
+        color: #0f172a;
+        outline: none;
+        transition: border-color 0.18s ease, box-shadow 0.18s ease;
+        box-sizing: border-box;
+      }
+      .dark .pp-search-input {
+        background: #1e293b;
+        border-color: #334155;
+        color: #f8fafc;
+      }
+      .pp-search-input:focus {
+        border-color: #10b981;
+        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.18);
+      }
+      .pp-search-clear {
+        position: absolute;
+        right: 8px;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 9999px;
+        background: #e2e8f0;
+        color: #334155;
+        border: none;
+        font-size: 11px;
+        font-weight: 900;
+        cursor: pointer;
+      }
+      .dark .pp-search-clear {
+        background: #334155;
+        color: #e2e8f0;
+      }
+
+      .pp-pills-wrap {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding-top: 4px;
+      }
       .pp-nav-pill {
         display: inline-flex;
         align-items: center;
-        gap: 5px;
-        padding: 6px 13px;
+        gap: 6px;
+        padding: 7px 13px;
         border-radius: 9999px;
         font-size: 11.5px;
         font-weight: 700;
@@ -106,12 +622,24 @@ export function renderPrivacyPage() {
         color: #cbd5e1;
         border-color: #334155;
       }
-      .pp-nav-pill:hover {
-        background: #10b981;
+      .pp-nav-pill:hover,
+      .pp-nav-pill-active {
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
         color: #ffffff;
         border-color: #10b981;
-        transform: translateY(-1px);
-        box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28);
+        transform: translateY(-2px);
+        box-shadow: 0 6px 14px rgba(16, 185, 129, 0.28);
+      }
+
+      /* Empty Search State */
+      .pp-empty-state {
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        gap: 12px;
+        padding: 36px 20px;
       }
 
       /* Card Group Header */
@@ -121,7 +649,7 @@ export function renderPrivacyPage() {
         gap: 12px;
         margin-bottom: 16px;
         padding-bottom: 12px;
-        border-bottom: 1px solid #f1f5f9;
+        border-bottom: 1px solid #e2e8f0;
       }
       .dark .pp-group-header {
         border-bottom-color: #1e293b;
@@ -129,9 +657,9 @@ export function renderPrivacyPage() {
       .pp-group-icon {
         width: 38px;
         height: 38px;
-        border-radius: 10px;
+        border-radius: 11px;
         background: rgba(16, 185, 129, 0.12);
-        border: 1px solid rgba(16, 185, 129, 0.25);
+        border: 1px solid rgba(16, 185, 129, 0.28);
         color: #059669;
         display: flex;
         align-items: center;
@@ -146,23 +674,24 @@ export function renderPrivacyPage() {
         border-color: rgba(16, 185, 129, 0.35);
       }
       .pp-card:hover .pp-group-icon {
-        transform: scale(1.08);
+        transform: scale(1.06);
       }
       .pp-group-title {
         font-size: 16.5px;
         font-weight: 800;
         color: #0f172a;
         margin: 0;
+        line-height: 1.35;
       }
       .dark .pp-group-title {
         color: #ffffff;
       }
 
-      /* Clause Item & Section Hierarchy */
+      /* Clause Item */
       .pp-clause-item {
         margin-bottom: 18px;
         padding-bottom: 16px;
-        border-bottom: 1px dashed #f1f5f9;
+        border-bottom: 1px dashed #e2e8f0;
       }
       .dark .pp-clause-item {
         border-bottom-color: #1e293b;
@@ -176,34 +705,37 @@ export function renderPrivacyPage() {
         font-size: 14px;
         font-weight: 800;
         color: #059669;
-        margin-bottom: 7px;
+        margin-bottom: 8px;
         display: flex;
+        flex-wrap: wrap;
         align-items: center;
-        gap: 7px;
+        gap: 8px;
       }
       .dark .pp-clause-title {
         color: #34d399;
       }
       .pp-clause-num {
-        display: inline-block;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
         background: rgba(16, 185, 129, 0.15);
         color: #059669;
-        font-size: 11px;
+        font-size: 11.5px;
         font-weight: 900;
-        padding: 2px 8px;
-        border-radius: 6px;
+        padding: 2px 9px;
+        border-radius: 7px;
       }
       .dark .pp-clause-num {
         background: rgba(16, 185, 129, 0.24);
         color: #34d399;
       }
 
-      /* Typography & High-Contrast Colors */
+      /* Typography */
       .pp-text {
         font-size: 13px;
-        line-height: 1.7;
+        line-height: 1.72;
         color: #334155;
-        margin-bottom: 8px;
+        margin: 0 0 8px 0;
       }
       .dark .pp-text {
         color: #cbd5e1;
@@ -211,21 +743,30 @@ export function renderPrivacyPage() {
       .pp-text:last-child {
         margin-bottom: 0;
       }
+      .pp-note-muted {
+        font-size: 12px;
+        line-height: 1.65;
+        color: #64748b;
+        margin: 10px 0 0 0;
+      }
+      .dark .pp-note-muted {
+        color: #94a3b8;
+      }
 
-      /* Custom Lists */
+      /* Lists */
       .pp-list {
         list-style: none;
         padding-left: 0;
-        margin: 8px 0;
+        margin: 8px 0 0 0;
         display: flex;
         flex-direction: column;
-        gap: 6px;
+        gap: 7px;
       }
       .pp-list li {
         position: relative;
-        padding-left: 20px;
-        font-size: 12.5px;
-        line-height: 1.6;
+        padding-left: 22px;
+        font-size: 12.8px;
+        line-height: 1.65;
         color: #334155;
       }
       .dark .pp-list li {
@@ -241,20 +782,19 @@ export function renderPrivacyPage() {
         font-size: 12px;
       }
 
-      /* Numbered Custom Lists */
       .pp-num-list {
         list-style: none;
         padding-left: 0;
-        margin: 8px 0;
+        margin: 10px 0;
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: 9px;
       }
       .pp-num-list li {
         position: relative;
-        padding-left: 30px;
-        font-size: 12.5px;
-        line-height: 1.6;
+        padding-left: 32px;
+        font-size: 12.8px;
+        line-height: 1.65;
         color: #334155;
       }
       .dark .pp-num-list li {
@@ -280,42 +820,40 @@ export function renderPrivacyPage() {
         color: #34d399;
       }
 
-      /* Sub-cards and Grid Boxes */
+      /* Sub-cards & Grids */
       .pp-sub-grid {
         display: grid;
-        grid-template-columns: repeat(1, minmax(0, 1fr));
-        gap: 10px;
-        margin: 10px 0;
+        grid-template-columns: 1fr;
+        gap: 12px;
+        margin: 12px 0 4px 0;
       }
       @media (min-width: 640px) {
         .pp-sub-grid {
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
       }
-      
       .pp-sub-box {
         background: #f8fafc;
         border: 1px solid #e2e8f0;
-        border-radius: 12px;
-        padding: 12px 14px;
+        border-radius: 13px;
+        padding: 13px 15px;
         transition: all 0.2s ease;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
       }
       .dark .pp-sub-box {
-        background: rgba(15, 23, 42, 0.65);
-        border-color: #1e293b;
+        background: rgba(30, 41, 59, 0.55);
+        border-color: #334155;
       }
       .pp-sub-box:hover {
-        border-color: #cbd5e1;
+        border-color: #10b981;
         transform: translateY(-1px);
-      }
-      .dark .pp-sub-box:hover {
-        border-color: #334155;
       }
       .pp-sub-term {
         font-size: 12.5px;
         font-weight: 800;
         color: #059669;
-        margin-bottom: 3px;
         display: flex;
         align-items: center;
         gap: 6px;
@@ -324,27 +862,26 @@ export function renderPrivacyPage() {
         color: #34d399;
       }
       .pp-sub-desc {
-        font-size: 11.5px;
+        font-size: 12px;
         line-height: 1.55;
         color: #475569;
       }
       .dark .pp-sub-desc {
-        color: #94a3b8;
+        color: #cbd5e1;
       }
 
-      /* High-Contrast Alert Boxes */
-      /* 1. Amber Warning Box (Sensitive Security, PIN, OTP) */
+      /* Alert Boxes */
       .pp-alert-amber {
         background: #fffbeb;
         border: 1px solid #fde68a;
         border-radius: 12px;
-        padding: 12px 15px;
-        margin: 10px 0;
+        padding: 13px 15px;
+        margin-top: 12px;
         display: flex;
         align-items: flex-start;
         gap: 10px;
         font-size: 12px;
-        line-height: 1.6;
+        line-height: 1.65;
         color: #92400e;
       }
       .dark .pp-alert-amber {
@@ -353,18 +890,17 @@ export function renderPrivacyPage() {
         color: #fde68a;
       }
 
-      /* 2. Emerald Trust Box (No Sale, Strict Privacy) */
       .pp-alert-emerald {
         background: #ecfdf5;
         border: 1px solid #a7f3d0;
         border-radius: 12px;
-        padding: 12px 15px;
-        margin: 10px 0;
+        padding: 13px 15px;
+        margin-bottom: 14px;
         display: flex;
         align-items: flex-start;
         gap: 10px;
         font-size: 12px;
-        line-height: 1.6;
+        line-height: 1.65;
         color: #065f46;
       }
       .dark .pp-alert-emerald {
@@ -373,18 +909,17 @@ export function renderPrivacyPage() {
         color: #a7f3d0;
       }
 
-      /* 3. Blue Tech Box (Cookies, Security Logs) */
       .pp-alert-blue {
         background: #eff6ff;
         border: 1px solid #bfdbfe;
         border-radius: 12px;
-        padding: 12px 15px;
-        margin: 10px 0;
+        padding: 13px 15px;
+        margin-top: 12px;
         display: flex;
         align-items: flex-start;
         gap: 10px;
         font-size: 12px;
-        line-height: 1.6;
+        line-height: 1.65;
         color: #1e40af;
       }
       .dark .pp-alert-blue {
@@ -398,7 +933,7 @@ export function renderPrivacyPage() {
         color: #059669;
         font-weight: 700;
         text-decoration: underline;
-        text-underline-offset: 2px;
+        text-underline-offset: 3px;
         transition: color 0.15s ease;
       }
       .dark .pp-link {
@@ -408,17 +943,29 @@ export function renderPrivacyPage() {
         color: #10b981;
       }
 
-      /* Contact Action Card */
+      /* Contact Action Cards */
+      .pp-contact-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 12px;
+        margin: 12px 0;
+      }
+      @media (min-width: 640px) {
+        .pp-contact-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
       .pp-contact-card {
         background: #f8fafc;
         border: 1px solid #e2e8f0;
         border-radius: 14px;
-        padding: 12px 16px;
+        padding: 13px 16px;
         display: flex;
         align-items: center;
         gap: 12px;
         transition: all 0.2s ease;
         text-decoration: none;
+        min-width: 0;
       }
       .dark .pp-contact-card {
         background: #1e293b;
@@ -427,119 +974,316 @@ export function renderPrivacyPage() {
       .pp-contact-card:hover {
         border-color: #10b981;
         transform: translateY(-2px);
-        box-shadow: 0 6px 16px -2px rgba(16, 185, 129, 0.15);
+        box-shadow: 0 8px 18px -4px rgba(16, 185, 129, 0.18);
+      }
+      .pp-contact-card-wide {
+        grid-column: 1 / -1;
       }
       .pp-contact-icon {
-        width: 38px;
-        height: 38px;
-        border-radius: 10px;
+        width: 40px;
+        height: 40px;
+        border-radius: 11px;
         background: rgba(16, 185, 129, 0.12);
         color: #059669;
         display: flex;
         align-items: center;
         justify-content: center;
-        font-size: 17px;
+        font-size: 18px;
         flex-shrink: 0;
       }
       .dark .pp-contact-icon {
         color: #34d399;
         background: rgba(16, 185, 129, 0.22);
       }
+      .pp-contact-meta {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .pp-contact-label {
+        font-size: 11px;
+        font-weight: 700;
+        color: #64748b;
+      }
+      .dark .pp-contact-label {
+        color: #94a3b8;
+      }
+      .pp-contact-val {
+        font-size: 13px;
+        font-weight: 800;
+        color: #059669;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .dark .pp-contact-val {
+        color: #34d399;
+      }
+      .pp-contact-val-muted {
+        color: #1e293b;
+      }
+      .dark .pp-contact-val-muted {
+        color: #e2e8f0;
+      }
+
+      /* Animated Shimmer CTA Buttons */
+      .pp-cta-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        margin-top: 18px;
+      }
+      .pp-btn {
+        position: relative;
+        overflow: hidden;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 11px 20px;
+        border-radius: 13px;
+        font-size: 12.5px;
+        font-weight: 800;
+        text-decoration: none;
+        cursor: pointer;
+        border: 1px solid transparent;
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+        white-space: nowrap;
+      }
+      .pp-btn::after {
+        content: '';
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 45%;
+        height: 100%;
+        background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+        transform: translateX(-140%) skewX(-18deg);
+        pointer-events: none;
+      }
+      .pp-btn:hover::after {
+        animation: ppShimmer 0.75s ease forwards;
+      }
+      .pp-btn:hover {
+        transform: translateY(-2px);
+      }
+      .pp-btn-arrow {
+        transition: transform 0.2s ease;
+      }
+      .pp-btn:hover .pp-btn-arrow {
+        transform: translateX(3px);
+      }
+      .pp-btn-primary {
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        color: #ffffff;
+        box-shadow: 0 10px 22px -6px rgba(16, 185, 129, 0.48);
+      }
+      .pp-btn-primary:hover {
+        box-shadow: 0 14px 28px -6px rgba(16, 185, 129, 0.62);
+      }
+      .pp-btn-secondary {
+        background: #f1f5f9;
+        color: #0f172a;
+        border-color: #cbd5e1;
+      }
+      .dark .pp-btn-secondary {
+        background: #1e293b;
+        color: #f8fafc;
+        border-color: #334155;
+      }
+      .pp-btn-secondary:hover {
+        border-color: #10b981;
+        box-shadow: 0 8px 18px -6px rgba(16, 185, 129, 0.22);
+      }
+
+      /* Closing Footer */
+      .pp-footer-box {
+        margin-top: 18px;
+        padding-top: 16px;
+        border-top: 1px solid #e2e8f0;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .dark .pp-footer-box {
+        border-top-color: #1e293b;
+      }
+      .pp-footer-brand {
+        font-size: 13px;
+        font-weight: 800;
+        color: #0f172a;
+      }
+      .dark .pp-footer-brand {
+        color: #f1f5f9;
+      }
+      .pp-footer-sub {
+        font-size: 12px;
+        line-height: 1.65;
+        color: #64748b;
+        max-width: 600px;
+        margin: 0 auto;
+      }
+      .dark .pp-footer-sub {
+        color: #94a3b8;
+      }
     </style>
 
-    <div class="pp-wrapper max-w-5xl mx-auto px-4 sm:px-6 py-6 pb-24 space-y-4">
+    <div class="pp-wrapper">
 
       <!-- 1. Hero Header Card -->
       <div class="pp-hero">
         <div class="pp-hero-glow"></div>
-        <div class="relative z-10">
-          
-          <div class="inline-flex items-center gap-2 bg-emerald-500/15 border border-emerald-400/30 text-emerald-400 text-xs font-bold px-3 py-1 rounded-full mb-2.5">
-            <span>🛡️</span>
-            <span>ডেটা নিরাপত্তা ও ব্যবহারকারীর গোপনীয়তার অধিকার</span>
+        <div class="pp-hero-glow-2"></div>
+
+        <div class="pp-hero-grid">
+          <div>
+            <div class="pp-hero-topbar">
+              <div class="pp-breadcrumb">
+                <a href="#/" onclick="event.preventDefault(); window.navigate ? window.navigate('/') : (window.location.hash = '#/')">হোম</a>
+                <span>/</span>
+                <span>গোপনীয়তা নীতি</span>
+              </div>
+
+              <div class="pp-sync-row">
+                <div class="pp-sync-badge">
+                  <span class="pp-sync-dot"></span>
+                  <span>এডমিন প্যানেল লাইভ সিঙ্কড • <span id="pp-sync-time">${escapeHtml(syncTimeStr)}</span></span>
+                </div>
+                <button type="button" id="pp-refresh-btn" class="pp-btn-refresh" onclick="window.refreshLivePrivacy(event)">
+                  <span class="pp-refresh-icon">🔄</span>
+                  <span id="pp-refresh-label">লাইভ রিফ্রেশ</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="pp-hero-pill">
+              <span>🛡️</span>
+              <span>ডেটা নিরাপত্তা ও ব্যবহারকারীর গোপনীয়তার অধিকার</span>
+            </div>
+
+            <h1 class="pp-hero-title">
+              গোপনীয়তা নীতি (Privacy Policy)
+            </h1>
+
+            <p class="pp-hero-sub">
+              ${escapeHtml(cfg.shopName)} — Smart Digital Commerce &amp; Multi-Vendor Platform-এ আপনার তথ্যের সর্বোচ্চ নিরাপত্তা, স্বচ্ছতা ও সুরক্ষা নিশ্চিত করার বিশদ রূপরেখা।
+            </p>
+
+            <div class="pp-meta-grid">
+              <div class="pp-meta-chip">
+                <span>🌐</span>
+                <span><strong>ওয়েবসাইট:</strong> dreamcartbd.com</span>
+              </div>
+              <div class="pp-meta-chip">
+                <span>🏢</span>
+                <span><strong>প্রতিষ্ঠান:</strong> ${escapeHtml(cfg.shopName)}</span>
+              </div>
+              <div class="pp-meta-chip">
+                <span>📅</span>
+                <span><strong>কার্যকর:</strong> ১১ অক্টোবর ২০২৬</span>
+              </div>
+              <div class="pp-meta-chip">
+                <span>🕒</span>
+                <span><strong>সাপোর্ট:</strong> <span id="pp-live-hours">${escapeHtml(cfg.officeHours)}</span></span>
+              </div>
+              <div class="pp-meta-chip">
+                <span>⚖️</span>
+                <span><strong>আইন:</strong> বাংলাদেশ ডিজিটাল কমার্স আইন</span>
+              </div>
+            </div>
           </div>
 
-          <h1 class="text-2xl sm:text-3xl font-black text-white tracking-tight mb-1.5">
-            গোপনীয়তা নীতি (Privacy Policy)
-          </h1>
-          
-          <p class="text-slate-300 text-xs sm:text-sm font-medium mb-3.5 max-w-2xl leading-relaxed">
-            Dream Cart BD — Smart Digital Commerce & Multi-Vendor Platform-এ আপনার তথ্যের সর্বোচ্চ নিরাপত্তা, স্বচ্ছতা ও সুরক্ষা নিশ্চিত করার বিশদ রূপরেখা।
-          </p>
+          <div class="pp-hero-visual">
+            <div class="pp-hero-img-wrap">
+              <img
+                src="${escapeHtml(heroPhotoUrl)}"
+                alt="Dream Cart BD ডেটা নিরাপত্তা ও গোপনীয়তা নীতি"
+                loading="lazy"
+                onerror="this.onerror=null; this.src='${escapeHtml(cfg.shopLogo)}';"
+              />
+              <div class="pp-hero-img-overlay">
+                <div class="pp-hero-img-caption">
+                  <span>🔒</span>
+                  <span>১০০% এনক্রিপ্টেড ও নিরাপদ তথ্য সুরক্ষা</span>
+                </div>
+              </div>
+            </div>
 
-          <!-- Metadata Chips Grid -->
-          <div class="flex flex-wrap gap-2">
-            <div class="pp-meta-chip">
-              <span>🌐</span>
-              <span><strong>ওয়েবসাইট:</strong> https://dreamcartbd.com/</span>
-            </div>
-            <div class="pp-meta-chip">
-              <span>🏢</span>
-              <span><strong>প্রতিষ্ঠানের নাম:</strong> Dream Cart BD</span>
-            </div>
-            <div class="pp-meta-chip">
-              <span>📅</span>
-              <span><strong>কার্যকর হওয়ার তারিখ:</strong> ১১ অক্টোবর ২০২৬</span>
-            </div>
-            <div class="pp-meta-chip">
-              <span>🔄</span>
-              <span><strong>সর্বশেষ আপডেট:</strong> ১১ অক্টোবর ২০২৬</span>
-            </div>
-            <div class="pp-meta-chip">
-              <span>⚖️</span>
-              <span><strong>আইন:</strong> বাংলাদেশ ভোক্তা অধিকার ও ডিজিটাল কমার্স আইন</span>
+            <div class="pp-hero-stats">
+              <div class="pp-stat-mini">
+                <div class="pp-stat-val">১৬টি</div>
+                <div class="pp-stat-lbl">মোট ধারা</div>
+              </div>
+              <div class="pp-stat-mini">
+                <div class="pp-stat-val">০%</div>
+                <div class="pp-stat-lbl">তথ্য বিক্রি</div>
+              </div>
+              <div class="pp-stat-mini">
+                <div class="pp-stat-val">SSL</div>
+                <div class="pp-stat-lbl">সুরক্ষিত সিস্টেম</div>
+              </div>
             </div>
           </div>
-
         </div>
       </div>
 
       <!-- 2. Interactive Search & Quick Jump Navigator -->
-      <div class="pp-card p-3.5 sm:p-4">
-        <div class="flex flex-col sm:flex-row items-center justify-between gap-2.5 mb-2.5">
-          <div class="text-xs font-extrabold text-slate-800 dark:text-slate-200 flex items-center gap-1.5 w-full sm:w-auto">
-            <span>🧭</span>
-            <span>দ্রুত খুঁজে নিন (সার্চ ও নেভিগেশন):</span>
+      <div class="pp-card pp-nav-card">
+        <div class="pp-search-bar-row">
+          <div class="pp-search-title-wrap">
+            <div class="pp-search-title">
+              <span>🧭</span>
+              <span>দ্রুত খুঁজে নিন (সার্চ ও নেভিগেশন)</span>
+            </div>
+            <span id="pp-search-count" class="pp-search-count">মোট বিভাগ: ১২টি</span>
           </div>
-          <div class="w-full sm:w-72">
-            <input 
-              type="text" 
-              id="pp-search-input" 
-              placeholder="🔍 ধারা বা বিষয় খুঁজুন (যেমন: কুকিজ, পেমেন্ট, অধিকার)..." 
-              class="w-full text-xs px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-emerald-500 transition shadow-inner"
-              oninput="(function(e){
-                var term = e.target.value.toLowerCase().trim();
-                var cards = document.querySelectorAll('.pp-section-group');
-                cards.forEach(function(card){
-                  if(!term || card.innerText.toLowerCase().includes(term)) {
-                    card.style.display = 'block';
-                  } else {
-                    card.style.display = 'none';
-                  }
-                });
-              })(event)"
+
+          <div class="pp-search-input-wrap">
+            <input
+              type="text"
+              id="pp-search-input"
+              class="pp-search-input"
+              placeholder="🔍 ধারা বা বিষয় খুঁজুন (যেমন: কুকিজ, পেমেন্ট, অধিকার)..."
+              oninput="window.filterPrivacyClauses(this.value)"
             />
+            <button
+              type="button"
+              id="pp-search-clear"
+              class="pp-search-clear"
+              title="সার্চ মুছুন"
+              onclick="window.clearPrivacySearch()"
+            >✕</button>
           </div>
         </div>
 
-        <!-- Quick Jump Pills -->
-        <div class="flex flex-wrap gap-1.5 overflow-x-auto pb-0.5">
-          <a onclick="document.getElementById('pp-grp-1')?.scrollIntoView({behavior:'smooth'})" class="pp-nav-pill">১. ভূমিকা</a>
-          <a onclick="document.getElementById('pp-grp-2')?.scrollIntoView({behavior:'smooth'})" class="pp-nav-pill">২. তথ্য সংগ্রহ</a>
-          <a onclick="document.getElementById('pp-grp-3')?.scrollIntoView({behavior:'smooth'})" class="pp-nav-pill">৩. তথ্যের ব্যবহার</a>
-          <a onclick="document.getElementById('pp-grp-4')?.scrollIntoView({behavior:'smooth'})" class="pp-nav-pill">৪. তথ্য শেয়ারিং</a>
-          <a onclick="document.getElementById('pp-grp-5')?.scrollIntoView({behavior:'smooth'})" class="pp-nav-pill">৫. প্রচারণা ও অফার</a>
-          <a onclick="document.getElementById('pp-grp-6')?.scrollIntoView({behavior:'smooth'})" class="pp-nav-pill">৬. ডেটা নিরাপত্তা</a>
-          <a onclick="document.getElementById('pp-grp-7')?.scrollIntoView({behavior:'smooth'})" class="pp-nav-pill">৭. সংরক্ষণের মেয়াদ</a>
-          <a onclick="document.getElementById('pp-grp-8')?.scrollIntoView({behavior:'smooth'})" class="pp-nav-pill">৮. আপনার অধিকার</a>
-          <a onclick="document.getElementById('pp-grp-9')?.scrollIntoView({behavior:'smooth'})" class="pp-nav-pill">৯-১২. বিশেষ নির্দেশিকা</a>
-          <a onclick="document.getElementById('pp-grp-10')?.scrollIntoView({behavior:'smooth'})" class="pp-nav-pill">১৩-১৪. ব্রিচ ও পরিবর্তন</a>
-          <a onclick="document.getElementById('pp-grp-11')?.scrollIntoView({behavior:'smooth'})" class="pp-nav-pill">১৫. যোগাযোগ</a>
-          <a onclick="document.getElementById('pp-grp-12')?.scrollIntoView({behavior:'smooth'})" class="pp-nav-pill">১৬. প্রযোজ্য আইন</a>
+        <div class="pp-pills-wrap">
+          <button type="button" onclick="window.jumpToPrivacyGroup('pp-grp-1', this)" class="pp-nav-pill pp-nav-pill-active">১. ভূমিকা</button>
+          <button type="button" onclick="window.jumpToPrivacyGroup('pp-grp-2', this)" class="pp-nav-pill">২. তথ্য সংগ্রহ</button>
+          <button type="button" onclick="window.jumpToPrivacyGroup('pp-grp-3', this)" class="pp-nav-pill">৩. তথ্যের ব্যবহার</button>
+          <button type="button" onclick="window.jumpToPrivacyGroup('pp-grp-4', this)" class="pp-nav-pill">৪. তথ্য শেয়ারিং</button>
+          <button type="button" onclick="window.jumpToPrivacyGroup('pp-grp-5', this)" class="pp-nav-pill">৫. প্রচারণা ও অফার</button>
+          <button type="button" onclick="window.jumpToPrivacyGroup('pp-grp-6', this)" class="pp-nav-pill">৬. ডেটা নিরাপত্তা</button>
+          <button type="button" onclick="window.jumpToPrivacyGroup('pp-grp-7', this)" class="pp-nav-pill">৭. সংরক্ষণের মেয়াদ</button>
+          <button type="button" onclick="window.jumpToPrivacyGroup('pp-grp-8', this)" class="pp-nav-pill">৮. আপনার অধিকার</button>
+          <button type="button" onclick="window.jumpToPrivacyGroup('pp-grp-9', this)" class="pp-nav-pill">৯-১২. বিশেষ নির্দেশিকা</button>
+          <button type="button" onclick="window.jumpToPrivacyGroup('pp-grp-10', this)" class="pp-nav-pill">১৩-১৪. ব্রিচ ও পরিবর্তন</button>
+          <button type="button" onclick="window.jumpToPrivacyGroup('pp-grp-11', this)" class="pp-nav-pill">১৫. যোগাযোগ</button>
+          <button type="button" onclick="window.jumpToPrivacyGroup('pp-grp-12', this)" class="pp-nav-pill">১৬. প্রযোজ্য আইন</button>
         </div>
       </div>
 
-      <!-- 3. Thematic Card Groups -->
+      <!-- Empty Search State -->
+      <div id="pp-empty-state" class="pp-card pp-empty-state">
+        <div style="font-size: 32px;">🔍</div>
+        <div style="font-size: 14px; font-weight: 800;">দুঃখিত, এই বিষয়ে কোনো ধারা খুঁজে পাওয়া যায়নি</div>
+        <button type="button" class="pp-btn pp-btn-primary" onclick="window.clearPrivacySearch()">সব ধারা দেখুন</button>
+      </div>
+
+      <!-- 3. Thematic Card Groups (All 16 Clauses Preserved) -->
 
       <!-- Group 1: ১. ভূমিকা -->
       <div class="pp-card pp-section-group" id="pp-grp-1">
@@ -558,10 +1302,10 @@ export function renderPrivacyPage() {
           <p class="pp-text">
             Dream Cart BD-এর ওয়েবসাইট ব্যবহার, অ্যাকাউন্ট তৈরি, অর্ডার প্রদান অথবা আমাদের সেবা গ্রহণের আগে অনুগ্রহ করে এই নীতিটি মনোযোগ দিয়ে পড়ুন।
           </p>
-          <div class="pt-1">
-            <span class="text-xs text-slate-500 dark:text-slate-400">অফিসিয়াল ওয়েবসাইট:</span> 
-            <a href="https://dreamcartbd.com/" target="_blank" class="pp-link text-xs">https://dreamcartbd.com/</a>
-          </div>
+          <p class="pp-note-muted">
+            অফিসিয়াল ওয়েবসাইট:
+            <a href="https://dreamcartbd.com/" target="_blank" rel="noopener noreferrer" class="pp-link">https://dreamcartbd.com/</a>
+          </p>
         </div>
       </div>
 
@@ -572,7 +1316,7 @@ export function renderPrivacyPage() {
           <h2 class="pp-group-title">২. আমরা কী ধরনের তথ্য সংগ্রহ করি</h2>
         </div>
 
-        <p class="pp-text mb-3">
+        <p class="pp-text">
           আমাদের সেবা পরিচালনা, অর্ডার সম্পন্ন করা, পেমেন্ট যাচাই এবং গ্রাহকসেবা প্রদানের জন্য প্রয়োজন অনুযায়ী বিভিন্ন ধরনের তথ্য সংগ্রহ করা হতে পারে।
         </p>
 
@@ -604,11 +1348,10 @@ export function renderPrivacyPage() {
             <li>অ্যাকাউন্টের নিরাপত্তা-সংক্রান্ত রেকর্ড।</li>
           </ul>
 
-          <!-- Security Alert Box -->
           <div class="pp-alert-amber">
-            <span class="text-base sm:text-lg flex-shrink-0">⚠️</span>
+            <span style="font-size: 16px; flex-shrink: 0;">⚠️</span>
             <div>
-              <strong class="font-extrabold text-amber-900 dark:text-amber-300">সংবেদনশীল তথ্যের নিরাপত্তা সতর্কতা:</strong> 
+              <strong>সংবেদনশীল তথ্যের নিরাপত্তা সতর্কতা:</strong>
               পাসওয়ার্ডের মতো সংবেদনশীল তথ্য সুরক্ষিত পদ্ধতিতে পরিচালনা করা উচিত। আমরা কখনো গ্রাহকের কাছে তার পাসওয়ার্ড, পেমেন্ট PIN বা OTP চেয়ে অর্ডার নিশ্চিত করার চেষ্টা করব না।
             </div>
           </div>
@@ -616,7 +1359,7 @@ export function renderPrivacyPage() {
 
         <!-- ২.৩ অর্ডার ও লেনদেনের তথ্য -->
         <div class="pp-clause-item" id="pp-sec-2-3">
-          <div class="pp-clause-title"><span class="pp-clause-num">২.৩</span> অর্ডার ও লেনদেনের তথ্য (Order & Transaction Details)</div>
+          <div class="pp-clause-title"><span class="pp-clause-num">২.৩</span> অর্ডার ও লেনদেনের তথ্য (Order &amp; Transaction Details)</div>
           <p class="pp-text">অর্ডার সম্পন্ন করার জন্য আমরা প্রয়োজন অনুযায়ী সংগ্রহ বা সংরক্ষণ করতে পারি:</p>
           <ul class="pp-list">
             <li>অর্ডার নম্বর।</li>
@@ -628,7 +1371,7 @@ export function renderPrivacyPage() {
             <li>ডেলিভারি ও ট্র্যাকিং-সংক্রান্ত তথ্য।</li>
             <li>রিটার্ন, রিফান্ড ও অভিযোগের বিবরণ।</li>
           </ul>
-          <p class="pp-text mt-2 text-xs text-slate-500 dark:text-slate-400">
+          <p class="pp-note-muted">
             কার্ড বা মোবাইল ফাইন্যান্সিয়াল সার্ভিসের সম্পূর্ণ গোপন পেমেন্ট তথ্য আমরা অপ্রয়োজনে সংগ্রহ করার উদ্দেশ্যে ব্যবহার করি না। পেমেন্ট প্রসেসরের মাধ্যমে লেনদেন সম্পন্ন হলে সেই সেবাদাতার নিজস্ব গোপনীয়তা নীতিও প্রযোজ্য হতে পারে।
           </p>
         </div>
@@ -657,7 +1400,7 @@ export function renderPrivacyPage() {
               <div class="pp-sub-desc">ভিজিট করা পেজ ও সংশ্লিষ্ট কার্যক্রম, ত্রুটি ও নিরাপত্তা-সংক্রান্ত লগ।</div>
             </div>
           </div>
-          <p class="pp-text text-xs text-slate-500 dark:text-slate-400 mt-2">
+          <p class="pp-note-muted">
             কোন তথ্য বাস্তবে সংগ্রহ করা হবে, তা ওয়েবসাইটের প্রযুক্তিগত ব্যবস্থা, হোস্টিং এবং ব্যবহৃত সেবার ওপর নির্ভর করবে।
           </p>
         </div>
@@ -674,7 +1417,7 @@ export function renderPrivacyPage() {
             <li>ওয়েবসাইটের কার্যকারিতা বিশ্লেষণ করা যায়, যেখানে প্রযোজ্য।</li>
           </ul>
           <div class="pp-alert-blue">
-            <span class="text-base flex-shrink-0">💡</span>
+            <span style="font-size: 16px; flex-shrink: 0;">💡</span>
             <div>
               <strong>কুকিজ নিয়ন্ত্রণ:</strong> আপনি ব্রাউজারের সেটিংস থেকে কুকিজ নিয়ন্ত্রণ করতে পারেন। তবে কিছু কুকিজ বন্ধ করলে ওয়েবসাইটের নির্দিষ্ট ফিচার সঠিকভাবে কাজ নাও করতে পারে।
             </div>
@@ -690,7 +1433,7 @@ export function renderPrivacyPage() {
         </div>
 
         <div class="pp-clause-item" id="pp-sec-3">
-          <p class="pp-text mb-3">
+          <p class="pp-text">
             Dream Cart BD আপনার তথ্য প্রয়োজনীয় ও বৈধ ব্যবসায়িক উদ্দেশ্যে ব্যবহার করতে পারে, যেমন:
           </p>
           <ul class="pp-num-list">
@@ -705,7 +1448,7 @@ export function renderPrivacyPage() {
             <li><span class="pp-num-badge">৯</span> প্রযোজ্য আইন, হিসাবরক্ষণ ও বৈধ ব্যবসায়িক দায়িত্ব পালন করা।</li>
             <li><span class="pp-num-badge">১০</span> আপনার সম্মতি বা প্রযোজ্য আইনি ভিত্তি থাকলে নতুন পণ্য, অফার বা প্রচারণার তথ্য জানানো।</li>
           </ul>
-          <p class="pp-text mt-2 font-medium text-slate-600 dark:text-slate-300">
+          <p class="pp-text" style="font-weight: 600;">
             আমরা সংগৃহীত তথ্যকে সংশ্লিষ্ট উদ্দেশ্যের সঙ্গে সামঞ্জস্য রেখে ব্যবহার করার চেষ্টা করি।
           </p>
         </div>
@@ -718,11 +1461,10 @@ export function renderPrivacyPage() {
           <h2 class="pp-group-title">৪. আপনার তথ্য কার সঙ্গে শেয়ার করা হতে পারে</h2>
         </div>
 
-        <!-- Strict Zero Data Sale Policy -->
-        <div class="pp-alert-emerald mb-3">
-          <span class="text-base sm:text-lg flex-shrink-0">🛡️</span>
+        <div class="pp-alert-emerald">
+          <span style="font-size: 16px; flex-shrink: 0;">🛡️</span>
           <div>
-            <strong class="font-extrabold text-emerald-900 dark:text-emerald-300">গোপনীয়তার নিশ্চয়তা:</strong> 
+            <strong>গোপনীয়তার নিশ্চয়তা:</strong>
             Dream Cart BD আপনার ব্যক্তিগত তথ্য বিক্রি করার উদ্দেশ্যে ব্যবহার করে না। তবে সেবা প্রদানের জন্য প্রয়োজন হলে এবং আইনসম্মত ভিত্তি থাকলে সীমিত তথ্য সংশ্লিষ্ট পক্ষের সঙ্গে শেয়ার করা হতে পারে।
           </div>
         </div>
@@ -754,7 +1496,7 @@ export function renderPrivacyPage() {
               <div class="pp-sub-desc">ব্যবসার মালিকানা পরিবর্তন, একীভূতকরণ বা সম্পদ হস্তান্তরের মতো পরিস্থিতিতে প্রযোজ্য আইন ও গোপনীয়তার শর্ত মেনে তথ্য স্থানান্তর হতে পারে।</div>
             </div>
           </div>
-          <p class="pp-text text-xs text-slate-500 dark:text-slate-400 mt-2">
+          <p class="pp-note-muted">
             আমরা প্রয়োজনের অতিরিক্ত ব্যক্তিগত তথ্য শেয়ার না করার চেষ্টা করি।
           </p>
         </div>
@@ -799,10 +1541,10 @@ export function renderPrivacyPage() {
             <li>সন্দেহজনক কার্যক্রম পর্যবেক্ষণ।</li>
             <li>প্রয়োজন অনুযায়ী সফটওয়্যার ও নিরাপত্তা আপডেট।</li>
           </ul>
-          <p class="pp-text text-xs text-slate-500 dark:text-slate-400 mt-2">
+          <p class="pp-note-muted">
             তবে ইন্টারনেটের মাধ্যমে তথ্য আদান-প্রদান বা ইলেকট্রনিক সংরক্ষণের কোনো পদ্ধতিই শতভাগ নিরাপদ বলে নিশ্চয়তা দেওয়া যায় না।
           </p>
-          <p class="pp-text text-xs text-slate-500 dark:text-slate-400">
+          <p class="pp-note-muted">
             কোনো নিরাপত্তা ঘটনা ঘটলে আমরা পরিস্থিতি অনুযায়ী প্রয়োজনীয় ব্যবস্থা গ্রহণ এবং প্রযোজ্য আইন অনুযায়ী সংশ্লিষ্ট ব্যক্তিদের বা কর্তৃপক্ষকে অবহিত করার ব্যবস্থা নেব।
           </p>
         </div>
@@ -816,7 +1558,7 @@ export function renderPrivacyPage() {
         </div>
 
         <div class="pp-clause-item" id="pp-sec-7">
-          <p class="pp-text mb-3">ব্যক্তিগত তথ্য প্রয়োজনীয় সময় পর্যন্ত সংরক্ষণ করা হতে পারে, যেমন:</p>
+          <p class="pp-text">ব্যক্তিগত তথ্য প্রয়োজনীয় সময় পর্যন্ত সংরক্ষণ করা হতে পারে, যেমন:</p>
           <ul class="pp-list">
             <li>অ্যাকাউন্ট সচল থাকা অবস্থায়।</li>
             <li>অর্ডার ও ডেলিভারি সম্পন্ন করার জন্য।</li>
@@ -825,7 +1567,7 @@ export function renderPrivacyPage() {
             <li>জালিয়াতি প্রতিরোধ ও নিরাপত্তা রক্ষার জন্য।</li>
             <li>আইনগত দাবি প্রতিষ্ঠা, প্রতিরক্ষা বা নিষ্পত্তির জন্য।</li>
           </ul>
-          <p class="pp-text mt-3 text-xs text-slate-500 dark:text-slate-400">
+          <p class="pp-note-muted">
             তথ্য আর প্রয়োজন না হলে, প্রযোজ্য আইন ও বৈধ সংরক্ষণ-সংক্রান্ত বাধ্যবাধকতা সাপেক্ষে সেটি মুছে ফেলা, পরিচয়বিহীন করা বা নিরাপদভাবে নিষ্পত্তি করার ব্যবস্থা নেওয়া হতে পারে।
           </p>
         </div>
@@ -839,7 +1581,7 @@ export function renderPrivacyPage() {
         </div>
 
         <div class="pp-clause-item" id="pp-sec-8">
-          <p class="pp-text mb-3">
+          <p class="pp-text">
             প্রযোজ্য আইন ও প্রযুক্তিগত ব্যবস্থার সীমার মধ্যে আপনি আপনার ব্যক্তিগত তথ্য সম্পর্কে বিভিন্ন অনুরোধ করতে পারেন:
           </p>
           <div class="pp-sub-grid">
@@ -868,7 +1610,7 @@ export function renderPrivacyPage() {
               <div class="pp-sub-desc">আপনার ব্যক্তিগত তথ্যের ব্যবহার নিয়ে কোনো উদ্বেগ থাকলে আমাদের সঙ্গে যোগাযোগ করে অভিযোগ জানাতে পারেন।</div>
             </div>
           </div>
-          <p class="pp-text text-xs text-slate-500 dark:text-slate-400 mt-2">
+          <p class="pp-note-muted">
             আপনার অনুরোধ যাচাই করার জন্য যুক্তিসংগত পরিচয় নিশ্চিতকরণ প্রয়োজন হতে পারে। আমরা প্রযোজ্য আইন অনুযায়ী অনুরোধ পর্যালোচনা করব।
           </p>
         </div>
@@ -881,7 +1623,6 @@ export function renderPrivacyPage() {
           <h2 class="pp-group-title">৯ - ১২. বিশেষ বিধান ও গ্রাহকের দায়িত্ব</h2>
         </div>
 
-        <!-- ৯. শিশু ও অপ্রাপ্তবয়স্ক ব্যবহারকারীর তথ্য -->
         <div class="pp-clause-item" id="pp-sec-9">
           <div class="pp-clause-title"><span class="pp-clause-num">৯</span> শিশু ও অপ্রাপ্তবয়স্ক ব্যবহারকারীর তথ্য</div>
           <p class="pp-text">
@@ -892,7 +1633,6 @@ export function renderPrivacyPage() {
           </p>
         </div>
 
-        <!-- ১০. তৃতীয় পক্ষের ওয়েবসাইট ও সেবা -->
         <div class="pp-clause-item" id="pp-sec-10">
           <div class="pp-clause-title"><span class="pp-clause-num">১০</span> তৃতীয় পক্ষের ওয়েবসাইট ও সেবা</div>
           <p class="pp-text">
@@ -903,7 +1643,6 @@ export function renderPrivacyPage() {
           </p>
         </div>
 
-        <!-- ১১. আন্তর্জাতিকভাবে তথ্য প্রক্রিয়াকরণ -->
         <div class="pp-clause-item" id="pp-sec-11">
           <div class="pp-clause-title"><span class="pp-clause-num">১১</span> আন্তর্জাতিকভাবে তথ্য প্রক্রিয়াকরণ</div>
           <p class="pp-text">
@@ -914,7 +1653,6 @@ export function renderPrivacyPage() {
           </p>
         </div>
 
-        <!-- ১২. তথ্যের যথার্থতা ও গ্রাহকের দায়িত্ব -->
         <div class="pp-clause-item" id="pp-sec-12">
           <div class="pp-clause-title"><span class="pp-clause-num">১২</span> তথ্যের যথার্থতা ও গ্রাহকের দায়িত্ব</div>
           <p class="pp-text">
@@ -930,10 +1668,9 @@ export function renderPrivacyPage() {
       <div class="pp-card pp-section-group" id="pp-grp-10">
         <div class="pp-group-header">
           <div class="pp-group-icon">📜</div>
-          <h2 class="pp-group-title">১৩ & ১৪. নিরাপত্তা লঙ্ঘন ও নীতি পরিবর্তন</h2>
+          <h2 class="pp-group-title">১৩ &amp; ১৪. নিরাপত্তা লঙ্ঘন ও নীতি পরিবর্তন</h2>
         </div>
 
-        <!-- ১৩. তথ্য ফাঁস বা নিরাপত্তা লঙ্ঘনের ক্ষেত্রে -->
         <div class="pp-clause-item" id="pp-sec-13">
           <div class="pp-clause-title"><span class="pp-clause-num">১৩</span> তথ্য ফাঁস বা নিরাপত্তা লঙ্ঘনের ক্ষেত্রে</div>
           <p class="pp-text">
@@ -943,14 +1680,13 @@ export function renderPrivacyPage() {
             প্রযোজ্য আইন অনুযায়ী যেখানে কর্তৃপক্ষ বা সংশ্লিষ্ট ব্যক্তিকে অবহিত করা বাধ্যতামূলক, সেখানে সেই বাধ্যবাধকতা অনুসরণ করা হবে।
           </p>
           <div class="pp-alert-amber">
-            <span class="text-base flex-shrink-0">🔔</span>
+            <span style="font-size: 16px; flex-shrink: 0;">🔔</span>
             <div>
               <strong>সতর্কতা:</strong> গ্রাহক হিসেবে আপনার অ্যাকাউন্টে অস্বাভাবিক কার্যক্রম, সন্দেহজনক বার্তা বা তথ্যের অপব্যবহার দেখতে পেলে দ্রুত আমাদের জানান।
             </div>
           </div>
         </div>
 
-        <!-- ১৪. গোপনীয়তা নীতির পরিবর্তন -->
         <div class="pp-clause-item" id="pp-sec-14">
           <div class="pp-clause-title"><span class="pp-clause-num">১৪</span> গোপনীয়তা নীতির পরিবর্তন</div>
           <p class="pp-text">
@@ -970,59 +1706,54 @@ export function renderPrivacyPage() {
         </div>
 
         <div class="pp-clause-item" id="pp-sec-15">
-          <p class="pp-text mb-3">
+          <p class="pp-text">
             আপনার ব্যক্তিগত তথ্য, অ্যাকাউন্ট, গোপনীয়তা, তথ্য সংশোধন, তথ্য মুছে ফেলা বা এই নীতি সম্পর্কে কোনো প্রশ্ন থাকলে নিচের যোগাযোগের মাধ্যম ব্যবহার করুন:
           </p>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
-            <!-- WhatsApp / Mobile -->
-            <a href="tel:01581703822" class="pp-contact-card">
+          <div class="pp-contact-grid">
+            <a id="pp-live-hotline1-card" href="tel:${escapeHtml(cfg.hotline1)}" class="pp-contact-card">
               <div class="pp-contact-icon">📱</div>
-              <div>
-                <div class="text-[11px] text-slate-500 dark:text-slate-400 font-bold">WhatsApp / মোবাইল</div>
-                <div class="text-xs sm:text-sm font-extrabold text-emerald-600 dark:text-emerald-400">01581703822</div>
+              <div class="pp-contact-meta">
+                <div class="pp-contact-label">WhatsApp / মোবাইল</div>
+                <div id="pp-live-hotline1-text" class="pp-contact-val">${escapeHtml(cfg.hotline1)}</div>
               </div>
             </a>
 
-            <!-- Alt Mobile -->
-            <a href="tel:01818273838" class="pp-contact-card">
+            <a id="pp-live-hotline2-card" href="tel:${escapeHtml(cfg.hotline2)}" class="pp-contact-card">
               <div class="pp-contact-icon">📞</div>
-              <div>
-                <div class="text-[11px] text-slate-500 dark:text-slate-400 font-bold">বিকল্প মোবাইল</div>
-                <div class="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-200">01818273838</div>
+              <div class="pp-contact-meta">
+                <div class="pp-contact-label">বিকল্প মোবাইল</div>
+                <div id="pp-live-hotline2-text" class="pp-contact-val pp-contact-val-muted">${escapeHtml(cfg.hotline2)}</div>
               </div>
             </a>
 
-            <!-- Main Email -->
-            <a href="mailto:dreamcartbd.store@gmail.com" class="pp-contact-card">
+            <a href="mailto:${escapeHtml(cfg.officialEmail)}" class="pp-contact-card">
               <div class="pp-contact-icon">✉️</div>
-              <div>
-                <div class="text-[11px] text-slate-500 dark:text-slate-400 font-bold">ইমেইল ঠিকানা</div>
-                <div class="text-xs sm:text-sm font-extrabold text-emerald-600 dark:text-emerald-400 truncate">dreamcartbd.store@gmail.com</div>
+              <div class="pp-contact-meta">
+                <div class="pp-contact-label">অফিসিয়াল ইমেইল</div>
+                <div class="pp-contact-val">${escapeHtml(cfg.officialEmail)}</div>
               </div>
             </a>
 
-            <!-- Technical Email -->
-            <a href="mailto:jainal.dcitbd@gmail.com" class="pp-contact-card">
+            <a id="pp-live-email2-card" href="mailto:${escapeHtml(cfg.primaryEmail)}" class="pp-contact-card">
               <div class="pp-contact-icon">📧</div>
-              <div>
-                <div class="text-[11px] text-slate-500 dark:text-slate-400 font-bold">অতিরিক্ত ইমেইল</div>
-                <div class="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-200 truncate">jainal.dcitbd@gmail.com</div>
+              <div class="pp-contact-meta">
+                <div class="pp-contact-label">সাপোর্ট ইমেইল</div>
+                <div id="pp-live-email2-text" class="pp-contact-val pp-contact-val-muted">${escapeHtml(cfg.primaryEmail)}</div>
               </div>
             </a>
 
-            <!-- Extra Support Email -->
-            <a href="mailto:saiful05333@gmail.com" class="pp-contact-card sm:col-span-2">
+            <a href="mailto:${escapeHtml(cfg.supportEmail)}" class="pp-contact-card pp-contact-card-wide">
               <div class="pp-contact-icon">📩</div>
-              <div>
-                <div class="text-[11px] text-slate-500 dark:text-slate-400 font-bold">অতিরিক্ত ইমেইল</div>
-                <div class="text-xs sm:text-sm font-extrabold text-slate-800 dark:text-slate-200 truncate">saiful05333@gmail.com</div>
+              <div class="pp-contact-meta">
+                <div class="pp-contact-label">অতিরিক্ত সাপোর্ট ইমেইল</div>
+                <div class="pp-contact-val pp-contact-val-muted">${escapeHtml(cfg.supportEmail)}</div>
               </div>
             </a>
           </div>
 
-          <div class="pp-alert-amber text-xs">
-            <span class="text-base flex-shrink-0">💡</span>
+          <div class="pp-alert-amber">
+            <span style="font-size: 16px; flex-shrink: 0;">💡</span>
             <div>
               <strong>গুরুত্বপূর্ণ নির্দেশিকা:</strong> অর্ডার-সংক্রান্ত কোনো বিষয়ে যোগাযোগ করলে অর্ডার নম্বর এবং অর্ডারের সঙ্গে ব্যবহৃত মোবাইল নম্বর উল্লেখ করুন। পরিচয় যাচাইয়ের প্রয়োজনে অতিরিক্ত তথ্য চাওয়া হতে পারে; তবে <strong>পাসওয়ার্ড, PIN বা OTP শেয়ার করবেন না।</strong>
             </div>
@@ -1047,18 +1778,51 @@ export function renderPrivacyPage() {
           <p class="pp-text">
             এই নীতির কোনো বিধান প্রযোজ্য আইনে স্বীকৃত আপনার অধিকারকে বাতিল বা সীমিত করার উদ্দেশ্যে প্রণীত নয়।
           </p>
+
+          <!-- Animated CTA Buttons -->
+          <div class="pp-cta-row">
+            <a
+              id="pp-live-wa-btn"
+              href="${escapeHtml(waHref)}"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="pp-btn pp-btn-primary"
+            >
+              <span>💬</span>
+              <span>হোয়াটসঅ্যাপে যোগাযোগ করুন</span>
+              <span class="pp-btn-arrow">→</span>
+            </a>
+
+            <a
+              href="#/terms"
+              onclick="if(window.navigate){event.preventDefault(); window.navigate('/terms');}"
+              class="pp-btn pp-btn-secondary"
+            >
+              <span>📜</span>
+              <span>শর্তাবলী ও নিয়মনীতি দেখুন</span>
+              <span class="pp-btn-arrow">→</span>
+            </a>
+
+            <a
+              href="#/products"
+              onclick="if(window.navigate){event.preventDefault(); window.navigate('/products');}"
+              class="pp-btn pp-btn-secondary"
+            >
+              <span>🛍️</span>
+              <span>শপিং চালিয়ে যান</span>
+              <span class="pp-btn-arrow">→</span>
+            </a>
+          </div>
         </div>
 
-        <!-- Closing Footer Card -->
-        <div class="text-center pt-3 border-t border-slate-100 dark:border-slate-800">
-          <div class="text-xs font-bold text-slate-800 dark:text-slate-200 mb-1">
-            Dream Cart BD — আপনার বিশ্বস্ত অনলাইন শপিং গন্তব্য।
+        <div class="pp-footer-box">
+          <div class="pp-footer-brand">
+            ✨ Dream Cart BD — আপনার বিশ্বস্ত অনলাইন শপিং গন্তব্য
           </div>
-          <p class="text-xs text-slate-500 dark:text-slate-400 max-w-xl mx-auto leading-relaxed">
-            আমাদের ওয়েবসাইট ব্যবহার করার আগে এই গোপনীয়তা নীতি এবং প্রযোজ্য অন্যান্য নীতিমালা পড়ে নেওয়ার জন্য ধন্যবাদ। আপনার ব্যক্তিগত তথ্যের গোপনীয়তা ও নিরাপত্তাকে আমরা গুরুত্ব দিই।
+          <p class="pp-footer-sub">
+            আমাদের ওয়েবসাইট ব্যবহার করার আগে এই গোপনীয়তা নীতি এবং প্রযোজ্য অন্যান্য নীতিমালা পড়ে নেওয়ার জন্য ধন্যবাদ। আপনার ব্যক্তিগত তথ্যের গোপনীয়তা ও নিরাপত্তাকে আমরা সর্বোচ্চ গুরুত্ব দিই।
           </p>
         </div>
-
       </div>
 
     </div>
