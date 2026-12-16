@@ -1,0 +1,6 @@
+/icon/*            /public/icon/:splat       200
+/icons/*           /public/icon/:splat       200
+/public/icons/*    /public/icon/:splat       200
+/catalog-feed.xml  /public/catalog-feed.xml  200
+/:seg1/src/*       /src/:splat               200
+/:seg1/:seg2/src/* /src/:splat               200

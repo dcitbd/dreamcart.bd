@@ -1,0 +1,22 @@
+# Dream Cart BD — Cloudflare Workers (Python + Static Assets + KV Storage) Configuration
+# Push to GitHub and connect to Cloudflare Workers — bindings auto-provision on deploy.
+
+name = "dreamcartbd"
+main = "backend/worker.py"
+compatibility_date = "2025-12-01"
+compatibility_flags = ["python_workers"]
+
+[assets]
+directory = "./"
+binding = "ASSETS"
+run_worker_first = true
+not_found_handling = "single-page-application"
+
+[[kv_namespaces]]
+binding = "DCBD_KV"
+id = "d3dd65e296c44ea4887c85ef5fb8cc1f"
+
+[vars]
+SITE_ORIGIN = "https://dreamcartbd.com"
+APP_VERSION = "7.0.0-CLOUDFLARE-PYTHON-KV"
+ADMIN_NOTIFICATION_EMAILS = "jainal.dcitbd@gmail.com,saiful05333@gmail.com"

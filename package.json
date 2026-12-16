@@ -1,0 +1,9 @@
+{
+  "name": "dreamcartbd",
+  "version": "7.0.0",
+  "private": true,
+  "description": "Dream Cart BD — Cloudflare Python Workers + KV E-Commerce Platform",
+  "scripts": {
+    "build": "echo 'Dream Cart BD static assets and Python Worker ready'"
+  }
+}
