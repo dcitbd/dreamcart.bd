@@ -13,6 +13,7 @@
 
 import { cartStore } from '../../store/cartStore.js';
 import { formatCurrency } from '../../utils/format.js';
+import { escapeHtml } from '../../utils/security.js';
 
 // Global handler for interactive size/color variant changes in cart
 if (typeof window !== 'undefined' && !window.__cartVariantListenerAttached) {
@@ -83,21 +84,34 @@ export function renderCartPage() {
 
   // Helper to look up product data from memory or localStorage
   const getProductInfo = (productId) => {
+    const target = String(productId || '').trim().toLowerCase();
+    if (!target) return null;
+    const matchFn = (p) => {
+      if (!p) return false;
+      return [p.product_id, p.sku, p.id, p.slug]
+        .some(v => v !== undefined && v !== null && String(v).trim().toLowerCase() === target);
+    };
     try {
       if (typeof window !== 'undefined') {
-        if (window.apiClient && window.apiClient.sheetProducts) {
-          const found = window.apiClient.sheetProducts.find(p => 
-            String(p.product_id || p.sku || '').toLowerCase() === String(productId).toLowerCase()
-          );
-          if (found) return found;
+        if (window.apiClient) {
+          if (Array.isArray(window.apiClient.products)) {
+            const found = window.apiClient.products.find(matchFn);
+            if (found) return found;
+          }
+          if (Array.isArray(window.apiClient.sheetProducts)) {
+            const found = window.apiClient.sheetProducts.find(matchFn);
+            if (found) return found;
+          }
         }
-        const cached = localStorage.getItem('dcbd_sheet_products');
-        if (cached) {
-          const list = JSON.parse(cached);
-          const found = list.find(p => 
-            String(p.product_id || p.sku || '').toLowerCase() === String(productId).toLowerCase()
-          );
-          if (found) return found;
+        for (const key of ['dcbd_sheet_products', 'dcbd_products_cache']) {
+          const cached = localStorage.getItem(key);
+          if (cached) {
+            const list = JSON.parse(cached);
+            if (Array.isArray(list)) {
+              const found = list.find(matchFn);
+              if (found) return found;
+            }
+          }
         }
       }
     } catch (e) {}
@@ -250,19 +264,33 @@ export function renderCartPage() {
         border: 1px solid rgba(16, 185, 129, 0.35);
       }
 
+      .cp-page-root,
+      .cp-page-root * {
+        box-sizing: border-box;
+      }
+      .cp-page-root {
+        overflow-x: hidden;
+      }
+
       /* Main Grid Layout */
       .cp-main-grid {
         display: grid;
-        grid-template-columns: 1fr 380px;
+        grid-template-columns: minmax(0, 1fr) 380px;
         gap: 28px;
         align-items: start;
         margin-top: 24px;
         margin-bottom: 60px;
       }
+      .cp-main-grid > div {
+        min-width: 0;
+      }
       @media (max-width: 1080px) {
         .cp-main-grid {
-          grid-template-columns: 1fr;
-          gap: 24px;
+          grid-template-columns: minmax(0, 1fr);
+          gap: 20px;
+        }
+        .cp-summary-card {
+          position: static !important;
         }
       }
 
@@ -445,32 +473,38 @@ export function renderCartPage() {
         color: #34d399;
       }
 
-      /* Variant Selectors Row (Interactive Color & Size from Sheet Only) */
+      /* Variant Selectors Row (Interactive Color & Size) */
       .cp-variants-ctrl-row {
         display: flex;
         align-items: center;
         gap: 8px;
         flex-wrap: wrap;
-        margin-top: 6px;
+        margin-top: 8px;
       }
       .cp-variant-group {
         display: inline-flex;
         align-items: center;
-        gap: 4px;
-        background: #f1f5f9;
+        gap: 6px;
+        background: #f8fafc;
         border: 1px solid #cbd5e1;
-        border-radius: 8px;
-        padding: 2px 6px;
+        border-radius: 10px;
+        padding: 4px 8px;
+        max-width: 100%;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      }
+      .cp-variant-group:focus-within {
+        border-color: #10b981;
+        box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.15);
       }
       .dark .cp-variant-group {
         background: #0f172a;
         border: 1px solid #475569;
       }
       .cp-variant-label {
-        font-size: 10px;
-        font-weight: 700;
+        font-size: 10.5px;
+        font-weight: 800;
         color: #64748b;
-        text-transform: uppercase;
+        white-space: nowrap;
       }
       .dark .cp-variant-label {
         color: #94a3b8;
@@ -479,11 +513,49 @@ export function renderCartPage() {
         border: none;
         background: transparent;
         color: #0f172a;
-        font-size: 11px;
+        font-size: 11.5px;
         font-weight: 700;
         cursor: pointer;
         outline: none;
-        padding: 2px 2px;
+        padding: 2px 4px;
+        min-width: 0;
+        max-width: 150px;
+      }
+      @media (max-width: 640px) {
+        .cp-prod-details {
+          gap: 12px !important;
+        }
+        .cp-prod-thumb {
+          width: 64px !important;
+          height: 64px !important;
+          border-radius: 12px !important;
+        }
+        .cp-variants-ctrl-row {
+          gap: 6px;
+        }
+        .cp-variant-group {
+          flex: 1 1 130px;
+          justify-content: space-between;
+          padding: 5px 8px;
+        }
+        .cp-variant-select {
+          max-width: 100%;
+          flex: 1;
+          text-align: right;
+        }
+        .cp-mobile-controls-row {
+          flex-wrap: wrap !important;
+          gap: 10px !important;
+        }
+        .cp-card-footer {
+          flex-wrap: wrap !important;
+          gap: 10px !important;
+          padding: 14px 16px !important;
+        }
+        .cp-summary-card {
+          padding: 18px !important;
+          border-radius: 20px !important;
+        }
       }
       .dark .cp-variant-select {
         color: #f8fafc;
@@ -957,7 +1029,7 @@ export function renderCartPage() {
       }
     </style>
 
-    <div class="space-y-4 pb-20">
+    <div class="cp-page-root space-y-4 pb-20">
       
       <!-- Page Header & Breadcrumb -->
       <div class="border-b border-slate-200/80 dark:border-slate-800 pb-4">
@@ -1002,16 +1074,22 @@ export function renderCartPage() {
                 const itemColor = it.color ? String(it.color).trim() : '';
                 const itemSize = it.size ? String(it.size).trim() : '';
                 
-                // Color & Size Options derived ONLY from Sheet / Product Details
+                // Color & Size Options from Sheet / Product Details with sensible fallback options
                 const rawSheetColors = (prod && (prod.color || prod.colors)) ? (prod.color || prod.colors) : '';
                 const rawSheetSizes = (prod && (prod.size || prod.sizes)) ? (prod.size || prod.sizes) : '';
 
                 let availableColors = parseOptionsFromSheet(rawSheetColors);
+                if (availableColors.length === 0) {
+                  availableColors = ['ছবি অনুযায়ী (Default)', 'Black', 'White', 'Blue', 'Red', 'Green', 'Silver', 'Golden'];
+                }
                 if (itemColor && !availableColors.includes(itemColor)) {
                   availableColors.unshift(itemColor);
                 }
 
                 let availableSizes = parseOptionsFromSheet(rawSheetSizes);
+                if (availableSizes.length === 0) {
+                  availableSizes = ['ফ্রি সাইজ (Free Size)', 'S', 'M', 'L', 'XL', 'XXL'];
+                }
                 if (itemSize && !availableSizes.includes(itemSize)) {
                   availableSizes.unshift(itemSize);
                 }
@@ -1038,56 +1116,42 @@ export function renderCartPage() {
                           </a>
                         </h4>
                         
-                        <!-- Variant Selectors or Badges (ONLY from Sheet) -->
-                        ${(availableColors.length > 0 || availableSizes.length > 0) ? `
-                          <div class="cp-variants-ctrl-row">
-                            
-                            <!-- Color (Show dropdown if multiple, badge if single) -->
-                            ${availableColors.length > 1 ? `
-                              <div class="cp-variant-group" title="কালার নির্বাচন করুন">
-                                <span class="cp-variant-label">কালার:</span>
-                                <select 
-                                  class="cp-variant-select"
-                                  data-product-id="${it.product_id}"
-                                  data-color="${itemColor}"
-                                  data-size="${itemSize}"
-                                  data-type="color"
-                                >
-                                  ${availableColors.map(c => `
-                                    <option value="${c}" ${c === itemColor ? 'selected' : ''}>🎨 ${c}</option>
-                                  `).join("")}
-                                </select>
-                              </div>
-                            ` : (availableColors.length === 1 ? `
-                              <span class="cp-variant-badge">
-                                <span>🎨</span> ${availableColors[0]}
-                              </span>
-                            ` : '')}
-
-                            <!-- Size (Show dropdown if multiple, badge if single) -->
-                            ${availableSizes.length > 1 ? `
-                              <div class="cp-variant-group" title="সাইজ নির্বাচন করুন">
-                                <span class="cp-variant-label">সাইজ:</span>
-                                <select 
-                                  class="cp-variant-select"
-                                  data-product-id="${it.product_id}"
-                                  data-color="${itemColor}"
-                                  data-size="${itemSize}"
-                                  data-type="size"
-                                >
-                                  ${availableSizes.map(s => `
-                                    <option value="${s}" ${s === itemSize ? 'selected' : ''}>📏 ${s}</option>
-                                  `).join("")}
-                                </select>
-                              </div>
-                            ` : (availableSizes.length === 1 ? `
-                              <span class="cp-variant-badge">
-                                <span>📏</span> ${availableSizes[0]}
-                              </span>
-                            ` : '')}
-
+                        <!-- Interactive Color & Size Selectors -->
+                        <div class="cp-variants-ctrl-row">
+                          <div class="cp-variant-group" title="কালার নির্বাচন করুন">
+                            <span class="cp-variant-label">🎨 কালার:</span>
+                            <select 
+                              class="cp-variant-select"
+                              data-product-id="${escapeHtml(it.product_id)}"
+                              data-color="${escapeHtml(itemColor)}"
+                              data-size="${escapeHtml(itemSize)}"
+                              data-type="color"
+                              aria-label="কালার নির্বাচন করুন"
+                            >
+                              ${!itemColor ? '<option value="" selected>বাছাই করুন</option>' : ''}
+                              ${availableColors.map(c => `
+                                <option value="${escapeHtml(c)}" ${c === itemColor ? 'selected' : ''}>${escapeHtml(c)}</option>
+                              `).join("")}
+                            </select>
                           </div>
-                        ` : ''}
+
+                          <div class="cp-variant-group" title="সাইজ নির্বাচন করুন">
+                            <span class="cp-variant-label">📏 সাইজ:</span>
+                            <select 
+                              class="cp-variant-select"
+                              data-product-id="${escapeHtml(it.product_id)}"
+                              data-color="${escapeHtml(itemColor)}"
+                              data-size="${escapeHtml(itemSize)}"
+                              data-type="size"
+                              aria-label="সাইজ নির্বাচন করুন"
+                            >
+                              ${!itemSize ? '<option value="" selected>বাছাই করুন</option>' : ''}
+                              ${availableSizes.map(s => `
+                                <option value="${escapeHtml(s)}" ${s === itemSize ? 'selected' : ''}>${escapeHtml(s)}</option>
+                              `).join("")}
+                            </select>
+                          </div>
+                        </div>
 
                         <!-- Mobile Unit Price Info -->
                         <div class="cp-mobile-price-row">
