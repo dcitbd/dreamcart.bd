@@ -290,12 +290,17 @@ export async function renderProductDetailPage(slugOrId) {
 
   return `
     <style id="dc-product-detail-styles">
+      .pd-wrapper,
+      .pd-wrapper * {
+        box-sizing: border-box;
+      }
       .pd-wrapper {
         font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
         max-width: 1180px;
+        width: 100%;
         margin: 0 auto;
         padding: 16px 16px 80px;
-        box-sizing: border-box;
+        overflow-x: hidden;
       }
 
       /* Breadcrumbs */
@@ -326,16 +331,44 @@ export async function renderProductDetailPage(slugOrId) {
       /* Main 2-Column Grid */
       .pd-main-grid {
         display: grid;
-        grid-template-columns: 1fr;
-        gap: 32px;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 28px;
         align-items: start;
         margin-bottom: 48px;
         box-sizing: border-box;
       }
       @media (min-width: 1024px) {
         .pd-main-grid {
-          grid-template-columns: 5fr 7fr;
+          grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
           gap: 48px;
+        }
+      }
+      @media (max-width: 640px) {
+        .pd-wrapper {
+          padding: 12px 12px 72px;
+        }
+        .pd-main-img-box {
+          border-radius: 18px !important;
+        }
+        .pd-slide-nav {
+          width: 32px !important;
+          height: 32px !important;
+          font-size: 16px !important;
+        }
+        .pd-slide-prev {
+          left: 8px !important;
+        }
+        .pd-slide-next {
+          right: 8px !important;
+        }
+        .pd-thumb-btn {
+          width: 56px !important;
+          height: 56px !important;
+          border-radius: 12px !important;
+        }
+        .pd-section-card {
+          padding: 18px !important;
+          border-radius: 18px !important;
         }
       }
 
@@ -1518,10 +1551,10 @@ export async function renderProductDetailPage(slugOrId) {
           <div class="flex flex-wrap items-center gap-2 pt-1">
             <button
               type="button"
-              onclick="window.downloadAllProductDetailImages('${escapeHtml(JSON.stringify(images))}', '${escapeHtml(product.sku || product.slug || 'product')}')"
+              onclick="window.downloadAllProductDetailImages('${escapeHtml(JSON.stringify(images))}', '${escapeHtml(product.sku || product.article || product.slug || productId || 'product')}')"
               class="flex-1 min-w-[140px] py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer"
             >
-              <span>⬇️</span> সব ছবি ডাউনলোড করুন (${images.length}টি)
+              <span>⬇️</span> সব ছবি ডাউনলোড (.zip) (${images.length}টি)
             </button>
             <button
               type="button"
@@ -1911,6 +1944,111 @@ if (typeof window !== 'undefined' && !window.__dcbdProductImageActionsBound) {
     return `${baseApi}?action=media/proxy&url=${encodeURIComponent(rawUrl)}${asDownload ? '&download=1&filename=' + encodeURIComponent(filename) : ''}`;
   };
 
+  const buildZipBlob = (entries) => {
+    const crcTable = new Uint32Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+      crcTable[i] = c >>> 0;
+    }
+    const crc32 = (u8) => {
+      let c = 0xffffffff;
+      for (let i = 0; i < u8.length; i++) c = crcTable[(c ^ u8[i]) & 0xff] ^ (c >>> 8);
+      return (c ^ 0xffffffff) >>> 0;
+    };
+
+    const encoder = new TextEncoder();
+    const localParts = [];
+    const centralParts = [];
+    let offset = 0;
+
+    for (const entry of entries) {
+      const nameBytes = encoder.encode(entry.name);
+      const data = entry.data;
+      const crc = crc32(data);
+
+      const lh = new Uint8Array(30 + nameBytes.length);
+      const lv = new DataView(lh.buffer);
+      lv.setUint32(0, 0x04034b50, true);
+      lv.setUint16(4, 20, true);
+      lv.setUint16(6, 0x0800, true);
+      lv.setUint16(8, 0, true);
+      lv.setUint16(10, 0, true);
+      lv.setUint16(12, 0, true);
+      lv.setUint32(14, crc, true);
+      lv.setUint32(18, data.length, true);
+      lv.setUint32(22, data.length, true);
+      lv.setUint16(26, nameBytes.length, true);
+      lv.setUint16(28, 0, true);
+      lh.set(nameBytes, 30);
+
+      const ch = new Uint8Array(46 + nameBytes.length);
+      const cv = new DataView(ch.buffer);
+      cv.setUint32(0, 0x02014b50, true);
+      cv.setUint16(4, 20, true);
+      cv.setUint16(6, 20, true);
+      cv.setUint16(8, 0x0800, true);
+      cv.setUint16(10, 0, true);
+      cv.setUint16(12, 0, true);
+      cv.setUint16(14, 0, true);
+      cv.setUint32(16, crc, true);
+      cv.setUint32(20, data.length, true);
+      cv.setUint32(24, data.length, true);
+      cv.setUint16(28, nameBytes.length, true);
+      cv.setUint16(30, 0, true);
+      cv.setUint16(32, 0, true);
+      cv.setUint16(34, 0, true);
+      cv.setUint16(36, 0, true);
+      cv.setUint32(38, 0, true);
+      cv.setUint32(42, offset, true);
+      ch.set(nameBytes, 46);
+
+      localParts.push(lh, data);
+      centralParts.push(ch);
+      offset += lh.length + data.length;
+    }
+
+    const centralSize = centralParts.reduce((s, p) => s + p.length, 0);
+    const eocd = new Uint8Array(22);
+    const ev = new DataView(eocd.buffer);
+    ev.setUint32(0, 0x06054b50, true);
+    ev.setUint16(4, 0, true);
+    ev.setUint16(6, 0, true);
+    ev.setUint16(8, entries.length, true);
+    ev.setUint16(10, entries.length, true);
+    ev.setUint32(12, centralSize, true);
+    ev.setUint32(16, offset, true);
+    ev.setUint16(20, 0, true);
+
+    return new Blob([...localParts, ...centralParts, eocd], { type: 'application/zip' });
+  };
+
+  const convertBlobToJpgBytes = async (blob) => {
+    try {
+      const jpgBlob = await new Promise((resolve, reject) => {
+        const tmpImg = new Image();
+        tmpImg.crossOrigin = 'anonymous';
+        const objUrl = URL.createObjectURL(blob);
+        tmpImg.onload = function() {
+          const canvas = document.createElement('canvas');
+          canvas.width = tmpImg.naturalWidth || tmpImg.width || 800;
+          canvas.height = tmpImg.naturalHeight || tmpImg.height || 800;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(tmpImg, 0, 0);
+          URL.revokeObjectURL(objUrl);
+          canvas.toBlob(b => b ? resolve(b) : reject(new Error('toBlob failed')), 'image/jpeg', 0.92);
+        };
+        tmpImg.onerror = () => { URL.revokeObjectURL(objUrl); reject(new Error('Image decode failed')); };
+        tmpImg.src = objUrl;
+      });
+      return new Uint8Array(await jpgBlob.arrayBuffer());
+    } catch (e) {
+      return new Uint8Array(await blob.arrayBuffer());
+    }
+  };
+
   window.downloadAllProductDetailImages = async function(imagesJson, skuPrefix = 'product') {
     let list = [];
     try {
@@ -1922,15 +2060,19 @@ if (typeof window !== 'undefined' && !window.__dcbdProductImageActionsBound) {
     list = (Array.isArray(list) ? list : []).filter(Boolean);
     if (list.length === 0) return;
 
+    const safeSku = String(skuPrefix || 'product')
+      .trim()
+      .replace(/[\\/:*?"<>|]+/g, '-')
+      .replace(/\s+/g, '_') || 'product';
+
     if (window.toast && window.toast.info) {
-      window.toast.info(`${list.length}টি ছবি ডাউনলোড শুরু হচ্ছে...`, 'ডাউনলোড');
+      window.toast.info(`${list.length}টি ছবি .jpg ফরমেটে ${safeSku}.zip তৈরি হচ্ছে...`, 'ডাউনলোড');
     }
 
+    const zipEntries = [];
     for (let i = 0; i < list.length; i++) {
       const url = list[i];
-      const extMatch = url.match(/\.(png|webp|gif|jpg|jpeg)(?:[?#]|$)/i);
-      const ext = extMatch ? extMatch[1].toLowerCase() : 'jpg';
-      const fname = `${skuPrefix}_image_${i + 1}.${ext}`;
+      const fname = `${safeSku}_image_${i + 1}.jpg`;
       try {
         let blob = null;
         try {
@@ -1938,29 +2080,35 @@ if (typeof window !== 'undefined' && !window.__dcbdProductImageActionsBound) {
           if (r && r.ok) blob = await r.blob();
         } catch (e1) {}
         if (!blob) {
-          const pr = await fetch(getProxyUrl(url, true, fname));
+          const pr = await fetch(getProxyUrl(url, false));
           if (pr && pr.ok) blob = await pr.blob();
         }
         if (blob) {
-          const objUrl = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = objUrl;
-          a.download = fname;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          setTimeout(() => URL.revokeObjectURL(objUrl), 4000);
-        } else {
-          window.open(getProxyUrl(url, true, fname), '_blank');
+          const jpgBytes = await convertBlobToJpgBytes(blob);
+          zipEntries.push({ name: fname, data: jpgBytes });
         }
-      } catch (err) {
-        window.open(getProxyUrl(url, true, fname), '_blank');
-      }
-      await new Promise(r => setTimeout(r, 220));
+      } catch (err) {}
     }
 
+    if (zipEntries.length === 0) {
+      if (window.toast && window.toast.error) {
+        window.toast.error('ছবিগুলো ডাউনলোড করা যায়নি। আবার চেষ্টা করুন।', 'ত্রুটি');
+      }
+      return;
+    }
+
+    const zipBlob = buildZipBlob(zipEntries);
+    const objUrl = URL.createObjectURL(zipBlob);
+    const a = document.createElement('a');
+    a.href = objUrl;
+    a.download = `${safeSku}.zip`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(objUrl), 5000);
+
     if (window.toast && window.toast.success) {
-      window.toast.success(`${list.length}টি ছবি সফলভাবে ডাউনলোড করা হয়েছে!`, 'ডাউনলোড সম্পন্ন ✓');
+      window.toast.success(`${zipEntries.length}টি .jpg ছবি ${safeSku}.zip হিসেবে ডাউনলোড সম্পন্ন!`, 'ডাউনলোড সম্পন্ন ✓');
     }
   };
 
@@ -2053,11 +2201,15 @@ if (typeof window !== 'undefined' && !window.__dcbdProductGalleryAndReviewBound)
       counter.textContent = `${nextIdx + 1} / ${total}`;
     }
 
+    const thumbRow = document.getElementById('pd-thumb-row');
     const thumbs = document.querySelectorAll('#pd-thumb-row .thumb-btn');
     thumbs.forEach((btn, i) => {
       if (i === nextIdx) {
         btn.classList.add('border-emerald-500');
-        btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+        if (thumbRow) {
+          const targetLeft = btn.offsetLeft - (thumbRow.clientWidth / 2) + (btn.offsetWidth / 2);
+          thumbRow.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+        }
       } else {
         btn.classList.remove('border-emerald-500');
       }
