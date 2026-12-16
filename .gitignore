@@ -1,0 +1,12 @@
+# Python & Cloudflare Workers local artifacts
+.venv/
+.venv-workers/
+python_modules/
+__pycache__/
+*.py[cod]
+.wrangler/
+node_modules/
+
+# Secrets (never commit real secrets to public repos)
+.env
+.dev.vars
