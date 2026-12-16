@@ -2,9 +2,9 @@
 # Copy this file to `.dev.vars` for `uv run pywrangler dev` local testing.
 # On Cloudflare production, add these in Dashboard -> Workers & Pages -> Settings -> Variables and Secrets.
 
-JAINAL_ADMIN_PASSWORD=DreamCart@2026!Jainal
-SAIFUL_ADMIN_PASSWORD=DreamCart@2026!Saiful
-ADMIN_DEFAULT_PASSWORD=DreamCart@2026!Admin
+JAINAL_ADMIN_PASSWORD=Jainal@2000
+SAIFUL_ADMIN_PASSWORD=Saiful@1887
+ADMIN_DEFAULT_PASSWORD=Admin@2000
 PARTNER_DEFAULT_PASSWORD=DreamCart@2026!Partner
 
 SESSION_SECRET=DCBD_HMAC_SESSION_KEY_2026_V4
