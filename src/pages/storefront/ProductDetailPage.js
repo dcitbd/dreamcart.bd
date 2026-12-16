@@ -241,6 +241,53 @@ export async function renderProductDetailPage(slugOrId) {
     related = ((relatedRes.data && relatedRes.data.items) || []).filter(p => (p.product_id || p.sku) !== productId).slice(0, 4);
   } catch(e) {}
 
+  // Fetch product reviews
+  let reviews = [];
+  try {
+    const revRes = await apiClient.request("reviews/list", { product_id: productId });
+    const rawItems = (revRes && revRes.data && Array.isArray(revRes.data.items))
+      ? revRes.data.items
+      : (Array.isArray(revRes?.items) ? revRes.items : []);
+    const matchKeys = new Set([
+      productId.toLowerCase(),
+      String(product.sku || '').trim().toLowerCase(),
+      String(product.slug || '').trim().toLowerCase()
+    ].filter(Boolean));
+    reviews = rawItems.filter(r => {
+      const rPid = String(r.product_id || r.sku || r.slug || '').trim().toLowerCase();
+      return rPid && matchKeys.has(rPid);
+    });
+    reviews.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+  } catch(e) {}
+
+  const isUserLoggedIn = authStore.isAuthenticated();
+  const loggedInUserName = authStore.getUserDisplayName();
+  const avgRating = reviews.length > 0
+    ? (reviews.reduce((sum, r) => sum + (Number(r.rating) || 5), 0) / reviews.length).toFixed(1)
+    : "0.0";
+  const rawDescription = String(
+    product.description || 'পণ্যটির বিস্তারিত বিবরণ শীঘ্রই যুক্ত করা হচ্ছে। পণ্য সংক্রান্ত যেকোনো তথ্যের জন্য আমাদের হেল্পলাইনে কল করুন।'
+  ).replace(/\r\n/g, '\n').trim();
+  const rawSpecification = product.specification ? String(product.specification).replace(/\r\n/g, '\n').trim() : '';
+  const rawOthers = product.others ? String(product.others).replace(/\r\n/g, '\n').trim() : '';
+
+  if (typeof window !== 'undefined') {
+    window.__dcbdPdGalleryImages = images;
+    window.__dcbdPdGalleryIndex = 0;
+    window.__dcbdPdReviewContext = {
+      productId,
+      sku: product.sku || productId,
+      slug: product.slug || productId,
+      productName: product.name || product.p_name || '',
+      reviews: [...reviews]
+    };
+    setTimeout(() => {
+      if (window.initProductDetailGallerySlider) {
+        window.initProductDetailGallerySlider();
+      }
+    }, 0);
+  }
+
   return `
     <style id="dc-product-detail-styles">
       .pd-wrapper {
@@ -297,15 +344,80 @@ export async function renderProductDetailPage(slugOrId) {
         display: flex;
         flex-direction: column;
         gap: 16px;
+        min-width: 0;
+        max-width: 100%;
       }
       .pd-main-img-box {
         position: relative;
+        width: 100%;
         aspect-ratio: 1 / 1;
         border-radius: 24px;
         overflow: hidden;
         background: #ffffff;
         border: 1px solid rgba(226, 232, 240, 0.9);
         box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.05);
+      }
+      .pd-slide-nav {
+        position: absolute;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 38px;
+        height: 38px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.88);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        border: 1px solid rgba(226, 232, 240, 0.9);
+        color: #0f172a;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        z-index: 12;
+        font-size: 18px;
+        font-weight: 800;
+        line-height: 1;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+        transition: all 0.2s ease;
+        padding: 0;
+      }
+      .pd-slide-nav:hover {
+        background: #10b981;
+        color: #ffffff;
+        border-color: #10b981;
+        transform: translateY(-50%) scale(1.08);
+      }
+      .dark .pd-slide-nav {
+        background: rgba(15, 23, 42, 0.84);
+        border-color: rgba(255, 255, 255, 0.16);
+        color: #f8fafc;
+      }
+      .dark .pd-slide-nav:hover {
+        background: #10b981;
+        color: #ffffff;
+        border-color: #10b981;
+      }
+      .pd-slide-prev {
+        left: 12px;
+      }
+      .pd-slide-next {
+        right: 12px;
+      }
+      .pd-img-counter {
+        position: absolute;
+        bottom: 14px;
+        right: 14px;
+        background: rgba(15, 23, 42, 0.72);
+        backdrop-filter: blur(6px);
+        -webkit-backdrop-filter: blur(6px);
+        color: #ffffff;
+        font-size: 12px;
+        font-weight: 700;
+        padding: 4px 11px;
+        border-radius: 9999px;
+        z-index: 11;
+        letter-spacing: 0.4px;
+        pointer-events: none;
       }
       .dark .pd-main-img-box {
         background: #0f172a;
@@ -396,9 +508,13 @@ export async function renderProductDetailPage(slugOrId) {
       .pd-thumb-row {
         display: flex;
         align-items: center;
-        gap: 12px;
+        gap: 10px;
+        width: 100%;
+        max-width: 100%;
         overflow-x: auto;
-        padding-bottom: 4px;
+        padding-bottom: 6px;
+        scroll-behavior: smooth;
+        scrollbar-width: thin;
       }
       .pd-thumb-btn {
         width: 68px;
@@ -437,6 +553,7 @@ export async function renderProductDetailPage(slugOrId) {
         display: flex;
         flex-direction: column;
         gap: 20px;
+        min-width: 0;
       }
       .pd-badge-row {
         display: flex;
@@ -1099,9 +1216,10 @@ export async function renderProductDetailPage(slugOrId) {
       }
       .pd-desc-text {
         font-size: 13.5px;
-        line-height: 1.7;
+        line-height: 1.75;
         color: #475569;
-        white-space: pre-line;
+        white-space: pre-wrap;
+        word-break: break-word;
       }
       .dark .pd-desc-text {
         color: #cbd5e1;
@@ -1130,9 +1248,84 @@ export async function renderProductDetailPage(slugOrId) {
       }
       .pd-spec-content {
         font-size: 12.5px;
-        line-height: 1.6;
+        line-height: 1.75;
         color: #334155;
-        font-family: monospace;
+        font-family: inherit;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .pd-review-form-box {
+        margin-top: 22px;
+        padding: 18px;
+        border-radius: 16px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+      }
+      .dark .pd-review-form-box {
+        background: #1e293b;
+        border-color: rgba(255, 255, 255, 0.08);
+      }
+      .pd-star-picker {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .pd-star-btn {
+        background: transparent;
+        border: none;
+        font-size: 22px;
+        line-height: 1;
+        cursor: pointer;
+        color: #cbd5e1;
+        padding: 2px;
+        transition: transform 0.15s ease, color 0.15s ease;
+      }
+      .pd-star-btn.active,
+      .pd-star-btn:hover {
+        color: #f59e0b;
+        transform: scale(1.12);
+      }
+      .pd-review-textarea {
+        width: 100%;
+        min-height: 88px;
+        padding: 12px 14px;
+        border-radius: 12px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #0f172a;
+        font-size: 13px;
+        line-height: 1.5;
+        resize: vertical;
+        box-sizing: border-box;
+        outline: none;
+      }
+      .pd-review-textarea:focus {
+        border-color: #10b981;
+        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.15);
+      }
+      .dark .pd-review-textarea {
+        background: #0f172a;
+        border-color: rgba(255, 255, 255, 0.14);
+        color: #f8fafc;
+      }
+      .pd-review-login-prompt {
+        margin-top: 20px;
+        padding: 16px 18px;
+        border-radius: 14px;
+        background: #f8fafc;
+        border: 1px dashed #cbd5e1;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        font-size: 13px;
+        color: #475569;
+      }
+      .dark .pd-review-login-prompt {
+        background: #1e293b;
+        border-color: rgba(255, 255, 255, 0.14);
+        color: #cbd5e1;
       }
       .dark .pd-spec-content {
         color: #e2e8f0;
@@ -1255,12 +1448,12 @@ export async function renderProductDetailPage(slugOrId) {
       <div class="pd-main-grid">
         
         <!-- Left: Image Gallery -->
-        <div class="pd-gallery">
-          <div class="pd-main-img-box">
+        <div class="pd-gallery" id="pd-gallery-root">
+          <div class="pd-main-img-box" id="pd-main-img-box">
             <img 
               id="detail-main-img"
               src="${mainImage}" 
-              alt="${product.name || product.p_name}" 
+              alt="${escapeHtml(product.name || product.p_name)}" 
               class="pd-main-img" 
               onerror="this.onerror=null; this.src='https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=800&auto=format&fit=crop&q=80';"
             />
@@ -1270,6 +1463,23 @@ export async function renderProductDetailPage(slugOrId) {
                 -${discountPercent}% ছাড়
               </div>
             ` : ""}
+
+            ${images.length > 1 ? `
+              <button
+                type="button"
+                class="pd-slide-nav pd-slide-prev"
+                aria-label="পূর্ববর্তী ছবি"
+                onclick="window.pdGalleryStep(-1)"
+              >&#8249;</button>
+              <button
+                type="button"
+                class="pd-slide-nav pd-slide-next"
+                aria-label="পরবর্তী ছবি"
+                onclick="window.pdGalleryStep(1)"
+              >&#8250;</button>
+            ` : ""}
+
+            <div class="pd-img-counter" id="detail-img-counter">1 / ${images.length}</div>
 
             <!-- Floating Favourite Toggle Button on Image -->
             <button 
@@ -1290,13 +1500,15 @@ export async function renderProductDetailPage(slugOrId) {
 
           <!-- Thumbnail Strip -->
           ${images.length > 1 ? `
-            <div class="pd-thumb-row">
+            <div class="pd-thumb-row" id="pd-thumb-row">
               ${images.map((img, i) => `
                 <button 
+                  type="button"
                   class="thumb-btn pd-thumb-btn ${i === 0 ? 'border-emerald-500' : ''}"
-                  onclick="document.getElementById('detail-main-img').src='${img}'; document.querySelectorAll('.thumb-btn').forEach(b => b.classList.remove('border-emerald-500')); this.classList.add('border-emerald-500');"
+                  data-index="${i}"
+                  onclick="window.pdGalleryGoTo(${i})"
                 >
-                  <img src="${img}" alt="Thumbnail" class="pd-thumb-img" />
+                  <img src="${img}" alt="Thumbnail ${i + 1}" class="pd-thumb-img" />
                 </button>
               `).join("")}
             </div>
@@ -1586,53 +1798,91 @@ export async function renderProductDetailPage(slugOrId) {
           <span>📋</span> পণ্যের পূর্ণ বিবরণ ও স্পেসিফিকেশন
         </h2>
 
-        <div class="pd-desc-text">
-          ${product.description || 'পণ্যটির বিস্তারিত বিবরণ শীঘ্রই যুক্ত করা হচ্ছে। পণ্য সংক্রান্ত যেকোনো তথ্যের জন্য আমাদের হেল্পলাইনে কল করুন।'}
-        </div>
+        <div class="pd-desc-text">${escapeHtml(rawDescription)}</div>
 
-        ${product.specification ? `
+        ${rawSpecification ? `
           <div class="pd-spec-box">
             <div class="pd-spec-header">স্পেসিফিকেশন হাইলাইটস:</div>
-            <div class="pd-spec-content">${product.specification}</div>
+            <div class="pd-spec-content">${escapeHtml(rawSpecification)}</div>
           </div>
         ` : ""}
 
-        ${product.others ? `
-          <div style="font-size: 12.5px; color: #64748b; margin-top: 14px;" class="dark:text-slate-400">
-            <strong>অন্যান্য তথ্য:</strong> ${product.others}
-          </div>
+        ${rawOthers ? `
+          <div style="font-size: 12.5px; color: #64748b; margin-top: 14px; white-space: pre-wrap; word-break: break-word;" class="dark:text-slate-400"><strong>অন্যান্য তথ্য:</strong>
+${escapeHtml(rawOthers)}</div>
         ` : ""}
       </div>
 
       <!-- Customer Reviews & Rating Section -->
-      <div class="pd-section-card">
+      <div class="pd-section-card" id="pd-reviews-section">
         <div class="pd-reviews-head">
           <div>
             <h3 style="font-size: 17px; font-weight: 800; color: #0f172a; margin: 0;" class="dark:text-white">গ্রাহক রিভিউ ও রেটিং (Customer Reviews)</h3>
             <p style="font-size: 12px; color: #94a3b8; margin: 4px 0 0;">আমাদের ভেরিফাইড ক্রেতাদের অভিজ্ঞতা</p>
           </div>
-          <div class="pd-rating-badge">
-            <span>★ 4.9</span>
-            <span>(২৮+ রিভিউ)</span>
+          <div class="pd-rating-badge" id="pd-rating-badge">
+            <span>★ ${avgRating}</span>
+            <span>(${reviews.length}টি রিভিউ)</span>
           </div>
         </div>
 
-        <div class="pd-review-grid">
-          <div class="pd-review-card">
-            <div class="pd-review-user-row">
-              <span class="pd-review-name">রাকিবুল হাসান (কুমিল্লা)</span>
-              <span class="pd-review-stars">★★★★★</span>
+        <div class="pd-review-grid" id="pd-review-grid">
+          ${reviews.length > 0 ? reviews.map(r => {
+            const ratingVal = Math.min(5, Math.max(1, Math.round(Number(r.rating) || 5)));
+            const stars = '★'.repeat(ratingVal) + '☆'.repeat(5 - ratingVal);
+            const dateStr = r.created_at ? new Date(r.created_at).toLocaleDateString('bn-BD') : '';
+            return `
+              <div class="pd-review-card">
+                <div class="pd-review-user-row">
+                  <span class="pd-review-name">${escapeHtml(r.user_name || 'সম্মানিত গ্রাহক')}</span>
+                  <span class="pd-review-stars">${stars}</span>
+                </div>
+                <p class="pd-review-text" style="white-space: pre-wrap;">${escapeHtml(r.comment || '')}</p>
+                ${dateStr ? `<div style="font-size: 11px; color: #94a3b8; margin-top: 6px;">${escapeHtml(dateStr)}</div>` : ''}
+              </div>
+            `;
+          }).join("") : `
+            <div class="pd-review-card" id="pd-no-reviews-msg" style="grid-column: 1 / -1; text-align: center; color: #64748b; font-size: 13px;">
+              এই পণ্যে এখনো কোনো রিভিউ নেই। প্রথম রিভিউটি আপনিই লিখুন!
             </div>
-            <p class="pd-review-text">খুবই চমৎকার প্যাকেজিং এবং আসল পণ্য। পদুয়ার বাজার শোরুম থেকে সরাসরি নিয়েছি। ধন্যবাদ!</p>
-          </div>
-          <div class="pd-review-card">
-            <div class="pd-review-user-row">
-              <span class="pd-review-name">শফিকুল ইসলাম (ঢাকা)</span>
-              <span class="pd-review-stars">★★★★★</span>
-            </div>
-            <p class="pd-review-text">অর্ডার করার ২ দিনের মধ্যে ডেলিভারি পেয়েছি। পণ্যের কোয়ালিটি ১০০% জেনুইন।</p>
-          </div>
+          `}
         </div>
+
+        ${isUserLoggedIn ? `
+          <form class="pd-review-form-box" id="pd-review-form" onsubmit="window.submitProductDetailReview(event)">
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+              <div>
+                <div style="font-size: 14px; font-weight: 800; color: #0f172a;" class="dark:text-white">আপনার রিভিউ লিখুন</div>
+                <div style="font-size: 12px; color: #64748b;" class="dark:text-slate-400">রিভিউ প্রদানকারী: <strong>${escapeHtml(loggedInUserName)}</strong></div>
+              </div>
+              <div class="pd-star-picker" id="pd-star-picker" data-rating="5">
+                ${[1, 2, 3, 4, 5].map(n => `
+                  <button type="button" class="pd-star-btn active" data-value="${n}" onclick="window.setProductReviewRating(${n})" aria-label="${n} স্টার">★</button>
+                `).join("")}
+              </div>
+            </div>
+            <textarea
+              id="pd-review-comment"
+              class="pd-review-textarea"
+              placeholder="পণ্যটি সম্পর্কে আপনার অভিজ্ঞতা লিখুন..."
+              required
+            ></textarea>
+            <div style="display: flex; justify-content: flex-end; margin-top: 12px;">
+              <button
+                type="submit"
+                id="pd-review-submit-btn"
+                class="py-2.5 px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm transition cursor-pointer"
+              >
+                রিভিউ সাবমিট করুন
+              </button>
+            </div>
+          </form>
+        ` : `
+          <div class="pd-review-login-prompt">
+            <span>শুধুমাত্র লগইন করা গ্রাহকরাই রিভিউ লিখতে পারবেন।</span>
+            <a href="/customer/login" class="py-2 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold no-underline transition">লগইন করুন</a>
+          </div>
+        `}
       </div>
 
       <!-- Related Products Carousel -->
@@ -1778,6 +2028,175 @@ if (typeof window !== 'undefined' && !window.__dcbdProductImageActionsBound) {
       await window.copyActiveProductImageLink();
       if (window.toast && window.toast.info) {
         window.toast.info('ব্রাউজার ইমেজ কপি সাপোর্ট না করায় ছবির সরাসরি লিংক কপি করা হয়েছে।', 'লিংক কপি হয়েছে');
+      }
+    }
+  };
+}
+
+if (typeof window !== 'undefined' && !window.__dcbdProductGalleryAndReviewBound) {
+  window.__dcbdProductGalleryAndReviewBound = true;
+
+  const updateGalleryView = (idx) => {
+    const imgs = Array.isArray(window.__dcbdPdGalleryImages) ? window.__dcbdPdGalleryImages : [];
+    if (imgs.length === 0) return;
+    const total = imgs.length;
+    const nextIdx = ((idx % total) + total) % total;
+    window.__dcbdPdGalleryIndex = nextIdx;
+
+    const mainImg = document.getElementById('detail-main-img');
+    if (mainImg) {
+      mainImg.src = imgs[nextIdx];
+    }
+
+    const counter = document.getElementById('detail-img-counter');
+    if (counter) {
+      counter.textContent = `${nextIdx + 1} / ${total}`;
+    }
+
+    const thumbs = document.querySelectorAll('#pd-thumb-row .thumb-btn');
+    thumbs.forEach((btn, i) => {
+      if (i === nextIdx) {
+        btn.classList.add('border-emerald-500');
+        btn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      } else {
+        btn.classList.remove('border-emerald-500');
+      }
+    });
+  };
+
+  const stopAutoSlide = () => {
+    if (window.__dcbdProductSlideTimer) {
+      clearInterval(window.__dcbdProductSlideTimer);
+      window.__dcbdProductSlideTimer = null;
+    }
+  };
+
+  const startAutoSlide = () => {
+    stopAutoSlide();
+    const imgs = Array.isArray(window.__dcbdPdGalleryImages) ? window.__dcbdPdGalleryImages : [];
+    if (imgs.length <= 1) return;
+    window.__dcbdProductSlideTimer = setInterval(() => {
+      if (!document.getElementById('detail-main-img')) {
+        stopAutoSlide();
+        return;
+      }
+      updateGalleryView((window.__dcbdPdGalleryIndex || 0) + 1);
+    }, 4000);
+  };
+
+  window.pdGalleryGoTo = function(idx) {
+    updateGalleryView(idx);
+    startAutoSlide();
+  };
+
+  window.pdGalleryStep = function(delta) {
+    updateGalleryView((window.__dcbdPdGalleryIndex || 0) + delta);
+    startAutoSlide();
+  };
+
+  window.initProductDetailGallerySlider = function() {
+    updateGalleryView(0);
+    startAutoSlide();
+    const box = document.getElementById('pd-main-img-box');
+    if (box && !box.__pdHoverBound) {
+      box.__pdHoverBound = true;
+      box.addEventListener('mouseenter', stopAutoSlide);
+      box.addEventListener('mouseleave', startAutoSlide);
+    }
+  };
+
+  window.setProductReviewRating = function(val) {
+    const picker = document.getElementById('pd-star-picker');
+    if (!picker) return;
+    const rating = Math.min(5, Math.max(1, Number(val) || 5));
+    picker.setAttribute('data-rating', String(rating));
+    picker.querySelectorAll('.pd-star-btn').forEach(btn => {
+      const bVal = Number(btn.getAttribute('data-value') || 0);
+      if (bVal <= rating) btn.classList.add('active');
+      else btn.classList.remove('active');
+    });
+  };
+
+  window.submitProductDetailReview = async function(e) {
+    if (e) e.preventDefault();
+    if (!authStore.isAuthenticated()) {
+      if (window.toast && window.toast.error) {
+        window.toast.error('রিভিউ লিখতে অনুগ্রহ করে লগইন করুন।', 'লগইন প্রয়োজন');
+      }
+      return;
+    }
+
+    const commentEl = document.getElementById('pd-review-comment');
+    const pickerEl = document.getElementById('pd-star-picker');
+    const submitBtn = document.getElementById('pd-review-submit-btn');
+    const comment = (commentEl?.value || '').trim();
+    const rating = Number(pickerEl?.getAttribute('data-rating') || 5);
+    if (!comment) return;
+
+    const ctx = window.__dcbdPdReviewContext || {};
+    const userName = authStore.getUserDisplayName() || 'সম্মানিত গ্রাহক';
+    const payload = {
+      product_id: ctx.productId || '',
+      sku: ctx.sku || '',
+      slug: ctx.slug || '',
+      product_name: ctx.productName || '',
+      user_id: authStore.user?.id || authStore.user?.user_id || authStore.user?.phone || authStore.user?.email || '',
+      user_name: userName,
+      rating,
+      comment,
+      created_at: new Date().toISOString()
+    };
+
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'সাবমিট হচ্ছে...';
+    }
+
+    try {
+      const res = await apiClient.request('reviews/add', payload);
+      if (res && res.status === 'success') {
+        const grid = document.getElementById('pd-review-grid');
+        const emptyMsg = document.getElementById('pd-no-reviews-msg');
+        if (emptyMsg) emptyMsg.remove();
+
+        ctx.reviews = [payload, ...(ctx.reviews || [])];
+        const avg = (ctx.reviews.reduce((s, r) => s + (Number(r.rating) || 5), 0) / ctx.reviews.length).toFixed(1);
+        const badge = document.getElementById('pd-rating-badge');
+        if (badge) {
+          badge.innerHTML = `<span>★ ${avg}</span><span>(${ctx.reviews.length}টি রিভিউ)</span>`;
+        }
+
+        if (grid) {
+          const stars = '★'.repeat(rating) + '☆'.repeat(5 - rating);
+          const card = document.createElement('div');
+          card.className = 'pd-review-card';
+          card.innerHTML = `
+            <div class="pd-review-user-row">
+              <span class="pd-review-name">${escapeHtml(userName)}</span>
+              <span class="pd-review-stars">${stars}</span>
+            </div>
+            <p class="pd-review-text" style="white-space: pre-wrap;">${escapeHtml(comment)}</p>
+            <div style="font-size: 11px; color: #94a3b8; margin-top: 6px;">${escapeHtml(new Date(payload.created_at).toLocaleDateString('bn-BD'))}</div>
+          `;
+          grid.prepend(card);
+        }
+
+        if (commentEl) commentEl.value = '';
+        window.setProductReviewRating(5);
+        if (window.toast && window.toast.success) {
+          window.toast.success('আপনার রিভিউটি সফলভাবে যুক্ত হয়েছে!', 'ধন্যবাদ ✓');
+        }
+      } else {
+        throw new Error(res?.message || 'Review submit failed');
+      }
+    } catch (err) {
+      if (window.toast && window.toast.error) {
+        window.toast.error('রিভিউ সাবমিট করা যায়নি। আবার চেষ্টা করুন।', 'ত্রুটি');
+      }
+    } finally {
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'রিভিউ সাবমিট করুন';
       }
     }
   };
