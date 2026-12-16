@@ -3,7 +3,8 @@
  * Implements user requirements:
  * - Ultra-fast O(P) single-pass product count & brand aggregation
  * - Live Admin Panel sync with status indicator, active/inactive filtering, and instant refresh button
- * - Modern card design with brand image/logo, animations, generous padding/margins, and animated shimmer buttons
+ * - Explicit CSS margins, paddings & gaps so hero badges, buttons, and cards never overlap or crowd
+ * - Modern card design with brand image/logo, animations, and animated shimmer buttons
  * - Instant 0ms live search filter across brands
  * - Balanced responsive grid across Mobile (2-col), Tablet (3-col), and Desktop (4-col) in Light & Dark mode
  */
@@ -163,13 +164,13 @@ export async function renderBrandPage() {
         max-width: 1200px;
         width: 100%;
         margin: 0 auto;
-        padding: 14px 14px 80px;
+        padding: 16px 14px 80px;
         overflow-x: hidden;
         font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
       }
       @media (min-width: 640px) {
         .br-wrapper {
-          padding: 22px 20px 88px;
+          padding: 24px 20px 88px;
         }
       }
 
@@ -198,15 +199,15 @@ export async function renderBrandPage() {
         background: linear-gradient(135deg, #ecfdf5 0%, #f0fdfa 55%, #ffffff 100%);
         border: 1px solid #a7f3d0;
         border-radius: 24px;
-        padding: 22px 18px;
-        margin-bottom: 24px;
+        padding: 24px 20px;
+        margin-bottom: 26px;
         box-shadow: 0 10px 30px -12px rgba(16, 185, 129, 0.18);
         animation: brFadeUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
       }
       @media (min-width: 640px) {
         .br-hero-card {
-          padding: 30px 30px;
-          margin-bottom: 28px;
+          padding: 32px 32px;
+          margin-bottom: 30px;
         }
       }
       .dark .br-hero-card {
@@ -215,13 +216,140 @@ export async function renderBrandPage() {
         box-shadow: 0 12px 32px -10px rgba(0, 0, 0, 0.45);
       }
 
+      .br-hero-top {
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+      }
+      @media (min-width: 768px) {
+        .br-hero-top {
+          flex-direction: row;
+          align-items: center;
+          justify-content: space-between;
+          gap: 24px;
+        }
+      }
+      .br-hero-left {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+        min-width: 0;
+      }
+      .br-breadcrumb {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        color: #64748b;
+        margin-bottom: 2px;
+      }
+      .dark .br-breadcrumb {
+        color: #94a3b8;
+      }
+      .br-live-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 14px;
+        border-radius: 9999px;
+        background: rgba(16, 185, 129, 0.12);
+        border: 1px solid rgba(16, 185, 129, 0.3);
+        color: #047857;
+        font-size: 12px;
+        font-weight: 800;
+      }
+      .dark .br-live-badge {
+        color: #6ee7b7;
+        background: rgba(16, 185, 129, 0.16);
+      }
+      .br-hero-title {
+        margin: 4px 0 0 0;
+        font-size: 1.55rem;
+        line-height: 1.25;
+        font-weight: 900;
+        color: #0f172a;
+      }
+      @media (min-width: 640px) {
+        .br-hero-title {
+          font-size: 1.95rem;
+        }
+      }
+      .dark .br-hero-title {
+        color: #ffffff;
+      }
+      .br-hero-sub {
+        margin: 2px 0 0 0;
+        font-size: 13px;
+        line-height: 1.55;
+        color: #475569;
+      }
+      .dark .br-hero-sub {
+        color: #cbd5e1;
+      }
+
+      .br-hero-actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        flex-shrink: 0;
+      }
+      .br-stat-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 10px 16px;
+        border-radius: 13px;
+        background: #ffffff;
+        border: 1px solid #a7f3d0;
+        color: #047857;
+        font-size: 12.5px;
+        font-weight: 800;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+      }
+      .dark .br-stat-chip {
+        background: #1e293b;
+        border-color: rgba(16, 185, 129, 0.3);
+        color: #6ee7b7;
+      }
+      .br-refresh-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 10px 16px;
+        border-radius: 13px;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        color: #334155;
+        font-size: 12.5px;
+        font-weight: 800;
+        cursor: pointer;
+        transition: border-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+      }
+      .br-refresh-btn:hover {
+        border-color: #10b981;
+        color: #059669;
+        transform: translateY(-1px);
+      }
+      .dark .br-refresh-btn {
+        background: #1e293b;
+        border-color: rgba(255, 255, 255, 0.14);
+        color: #e2e8f0;
+      }
+      .dark .br-refresh-btn:hover {
+        border-color: #34d399;
+        color: #6ee7b7;
+      }
+
       .br-toolbar {
         display: flex;
         flex-direction: column;
-        gap: 12px;
-        margin-top: 18px;
-        padding-top: 16px;
-        border-top: 1px solid rgba(16, 185, 129, 0.16);
+        gap: 14px;
+        margin-top: 22px;
+        padding-top: 18px;
+        border-top: 1px solid rgba(16, 185, 129, 0.18);
       }
       @media (min-width: 640px) {
         .br-toolbar {
@@ -233,19 +361,19 @@ export async function renderBrandPage() {
       .br-search-wrap {
         position: relative;
         flex: 1;
-        max-width: 420px;
+        max-width: 440px;
         width: 100%;
         min-width: 0;
       }
       .br-search-input {
         width: 100%;
-        height: 44px;
-        padding: 0 38px 0 40px;
+        height: 46px;
+        padding: 0 40px 0 42px;
         border-radius: 14px;
         border: 1.5px solid #cbd5e1;
         background: #ffffff;
         color: #0f172a;
-        font-size: 13px;
+        font-size: 13.5px;
         font-weight: 500;
         outline: none;
         transition: border-color 0.2s ease, box-shadow 0.2s ease;
@@ -256,7 +384,7 @@ export async function renderBrandPage() {
       }
       .dark .br-search-input {
         background: #1e293b;
-        border-color: rgba(255, 255, 255, 0.12);
+        border-color: rgba(255, 255, 255, 0.14);
         color: #f8fafc;
       }
 
@@ -264,7 +392,7 @@ export async function renderBrandPage() {
       .br-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 12px;
+        gap: 14px;
       }
       @media (max-width: 359px) {
         .br-grid {
@@ -289,10 +417,11 @@ export async function renderBrandPage() {
         display: flex;
         flex-direction: column;
         justify-content: space-between;
+        gap: 12px;
         background: #ffffff;
         border: 1px solid #e2e8f0;
         border-radius: 20px;
-        padding: 12px;
+        padding: 14px;
         box-shadow: 0 6px 20px -8px rgba(15, 23, 42, 0.08);
         transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s ease, border-color 0.25s ease;
         animation: brFadeUp 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
@@ -346,6 +475,23 @@ export async function renderBrandPage() {
         transform: scale(1.08);
       }
 
+      .br-card-title-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-bottom: 6px;
+      }
+      .br-card-desc {
+        font-size: 11.5px;
+        line-height: 1.5;
+        color: #64748b;
+        margin: 0;
+      }
+      .dark .br-card-desc {
+        color: #94a3b8;
+      }
+
       .br-status-pill {
         position: absolute;
         top: 8px;
@@ -357,7 +503,7 @@ export async function renderBrandPage() {
         color: #047857;
         font-size: 10px;
         font-weight: 800;
-        padding: 3px 8px;
+        padding: 4px 9px;
         border-radius: 9999px;
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
       }
@@ -375,7 +521,7 @@ export async function renderBrandPage() {
         color: #ffffff;
         font-size: 10.5px;
         font-weight: 800;
-        padding: 3px 9px;
+        padding: 4px 10px;
         border-radius: 9999px;
       }
 
@@ -386,15 +532,18 @@ export async function renderBrandPage() {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 6px;
+        gap: 8px;
         width: 100%;
-        padding: 9px 12px;
+        min-height: 40px;
+        padding: 10px 14px;
         border-radius: 12px;
         background: linear-gradient(135deg, #10b981 0%, #059669 100%);
         color: #ffffff !important;
-        font-size: 12px;
+        font-size: 12.5px;
         font-weight: 800;
         text-decoration: none;
+        border: none;
+        cursor: pointer;
         box-shadow: 0 6px 16px -6px rgba(16, 185, 129, 0.55);
         transition: transform 0.2s ease, box-shadow 0.2s ease;
       }
@@ -429,45 +578,47 @@ export async function renderBrandPage() {
 
       <!-- Hero Header -->
       <div class="br-hero-card">
-        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <div class="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 mb-2">
+        <div class="br-hero-top">
+          <div class="br-hero-left">
+            <div class="br-breadcrumb">
               <a href="/" class="hover:text-emerald-600 transition font-medium">হোম</a>
               <span>/</span>
               <span class="text-slate-800 dark:text-slate-200 font-bold">ব্র্যান্ড সমূহ</span>
             </div>
 
-            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-extrabold mb-2.5">
+            <div class="br-live-badge">
               <span style="width:7px;height:7px;border-radius:50%;background:#10b981;animation:brLiveDot 1.6s infinite;"></span>
               <span>${isLiveSynced ? 'এডমিন প্যানেল লাইভ সিঙ্কড' : 'ব্র্যান্ড ক্যাটালগ'} • ${escapeHtml(lastSyncTime)}</span>
             </div>
 
-            <h1 class="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight m-0">
+            <h1 class="br-hero-title">
               আমাদের ব্র্যান্ড পার্টনারগণ
             </h1>
-            <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-1.5 mb-0">
+            <p class="br-hero-sub">
               বিশ্বমানের শীর্ষস্থানীয় অথেন্টিক ব্র্যান্ডের গ্যাজেট ও পণ্য সামগ্রী।
             </p>
           </div>
 
-          <div class="flex items-center gap-2.5 self-start sm:self-center flex-wrap">
-            <div class="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-emerald-200 dark:border-slate-700 text-xs font-extrabold text-emerald-700 dark:text-emerald-300 shadow-xs">
-              🏷️ মোট ${brands.length} টি ব্র্যান্ড
+          <div class="br-hero-actions">
+            <div class="br-stat-chip">
+              <span>🏷️</span>
+              <span>মোট ${brands.length} টি ব্র্যান্ড</span>
             </div>
             <button
               type="button"
               id="btn-brand-live-refresh"
               onclick="window.refreshLiveBrands()"
-              class="px-3.5 py-2 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-emerald-500 hover:text-emerald-600 cursor-pointer transition shadow-xs"
+              class="br-refresh-btn"
             >
-              <span class="br-spin-icon">↻</span> রিফ্রেশ
+              <span class="br-spin-icon">↻</span>
+              <span>রিফ্রেশ</span>
             </button>
           </div>
         </div>
 
         <div class="br-toolbar">
           <div class="br-search-wrap">
-            <span style="position:absolute;left:13px;top:50%;transform:translateY(-50%);color:#94a3b8;pointer-events:none;">🔍</span>
+            <span style="position:absolute;left:14px;top:50%;transform:translateY(-50%);color:#94a3b8;pointer-events:none;">🔍</span>
             <input
               type="text"
               id="brand-live-search-input"
@@ -519,16 +670,16 @@ export async function renderBrandPage() {
                   <span class="br-count-pill">${b.productCount} টি পণ্য</span>
                 </a>
 
-                <div class="flex items-center justify-between gap-2 mb-1">
+                <div class="br-card-title-row">
                   <h2 class="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white m-0 truncate" title="${escapeHtml(b.brand_name)}">
                     ${escapeHtml(b.brand_name)}
                   </h2>
-                  <span class="text-[10px] font-mono font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 px-1.5 py-0.5 rounded flex-shrink-0">
+                  <span class="text-[10px] font-mono font-bold bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 px-2 py-0.5 rounded flex-shrink-0">
                     ${escapeHtml(b.brand_id)}
                   </span>
                 </div>
 
-                <p class="text-[11.5px] text-slate-500 dark:text-slate-400 leading-relaxed m-0 mb-3 line-clamp-2">
+                <p class="br-card-desc line-clamp-2">
                   ${escapeHtml(b.brand_description)}
                 </p>
               </div>
@@ -543,11 +694,11 @@ export async function renderBrandPage() {
       </div>
 
       <!-- Empty Search State -->
-      <div id="brand-search-empty" class="hidden mt-6 p-10 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-center space-y-3">
-        <div class="text-4xl">🔍</div>
-        <h3 class="text-base font-extrabold text-slate-900 dark:text-white m-0">কোনো ব্র্যান্ড পাওয়া যায়নি</h3>
-        <p class="text-xs text-slate-500 dark:text-slate-400 m-0">অন্য নাম দিয়ে খুঁজে দেখুন অথবা সার্চ মুছে ফেলুন।</p>
-        <button type="button" onclick="window.clearBrandSearch()" class="br-anim-btn" style="width:auto;padding:9px 20px;">
+      <div id="brand-search-empty" class="hidden" style="margin-top:24px;padding:40px 24px;border-radius:24px;text-align:center;" >
+        <div class="text-4xl" style="margin-bottom:10px;">🔍</div>
+        <h3 class="text-base font-extrabold text-slate-900 dark:text-white" style="margin:0 0 6px 0;">কোনো ব্র্যান্ড পাওয়া যায়নি</h3>
+        <p class="text-xs text-slate-500 dark:text-slate-400" style="margin:0 0 16px 0;">অন্য নাম দিয়ে খুঁজে দেখুন অথবা সার্চ মুছে ফেলুন।</p>
+        <button type="button" onclick="window.clearBrandSearch()" class="br-anim-btn" style="width:auto;padding:10px 22px;">
           সকল ব্র্যান্ড দেখুন
         </button>
       </div>
