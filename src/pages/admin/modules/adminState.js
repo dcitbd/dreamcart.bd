@@ -6847,8 +6847,8 @@ window.openBulkSelectedProductsModal = function(mode) {
 
     if (admins.length === 0 && workers.length === 0) {
       admins = [
-        { id: 'dcibd-em-000001', user_id: 'dcibd-em-000001', USER_ID: 'dcibd-em-000001', profile_photo: '/public/icon/logo.png', name: 'Jainal Abedin', mobile: '01581703822', phone: '01581703822', mail: 'jainal.dcitbd@gmail.com', email: 'jainal.dcitbd@gmail.com', address: 'BaraPara, Adarsha Sadar, Cumilla', worker_type: 'Super Admin', role: 'Full Access', user_name: '01581703822', password: 'DCBD@2026', status: 'Active', last_activity: 'Google Sheet (AdminWorker) — Super Admin' },
-        { id: 'dcibd-em-000002', user_id: 'dcibd-em-000002', USER_ID: 'dcibd-em-000002', profile_photo: '/public/icon/logo.png', name: 'Saiful Islam', mobile: '01818273838', phone: '01818273838', mail: 'saiful05333@gmail.com', email: 'saiful05333@gmail.com', address: 'BaraPara, Adarsha Sadar, Cumilla', worker_type: 'Admin', role: 'Full Access', user_name: '01818273838', password: 'Saiful@1987', status: 'Active', last_activity: 'Google Sheet (AdminWorker) — Admin' }
+        { id: 'dcibd-em-000001', user_id: 'dcibd-em-000001', USER_ID: 'dcibd-em-000001', profile_photo: '/public/icon/logo.png', name: 'Jainal Abedin', mobile: '01581703822', phone: '01581703822', mail: 'jainal.dcitbd@gmail.com', email: 'jainal.dcitbd@gmail.com', address: 'BaraPara, Adarsha Sadar, Cumilla', worker_type: 'Super Admin', role: 'Full Access', user_name: '01581703822', password: 'Jainal@2000', status: 'Active', last_activity: 'Google Sheet (AdminWorker) — Super Admin' },
+        { id: 'dcibd-em-000002', user_id: 'dcibd-em-000002', USER_ID: 'dcibd-em-000002', profile_photo: '/public/icon/logo.png', name: 'Saiful Islam', mobile: '01818273838', phone: '01818273838', mail: 'saiful05333@gmail.com', email: 'saiful05333@gmail.com', address: 'BaraPara, Adarsha Sadar, Cumilla', worker_type: 'Admin', role: 'Full Access', user_name: '01818273838', password: 'Saiful@1887', status: 'Active', last_activity: 'Google Sheet (AdminWorker) — Admin' }
       ];
     }
 

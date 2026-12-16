@@ -1119,7 +1119,7 @@ function attachEventListeners() {
 
       const workerType = document.getElementById('adm-worker-type')?.value || 'Admin';
       const userName = document.getElementById('adm-username')?.value || 'Administrator';
-      const passVal = document.getElementById('adm-password')?.value || 'admin123';
+      const passVal = document.getElementById('adm-password')?.value || '';
 
       let check = null;
       try {

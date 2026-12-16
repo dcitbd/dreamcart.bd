@@ -37,11 +37,11 @@ export function getProtectedGatewayConfig() {
 // Pre-computed salted SHA-256 hashes for Master Admins & Staff (NO plaintext passwords in source code)
 export const MASTER_ADMIN_HASHES = {
   // Jainal Abedin (CEO & Lead / Super Admin - 01581703822)
-  JAINAL_PRIMARY: 'sha256$5b09f18a0878abd95e629fe7e86be02b24779854a09309778b792108648c03ba',
+  JAINAL_PRIMARY: 'sha256$8df144f02715b121b432e07b4c989833ac007c3fcf72a3bcf8289605c463aa23',
   // MD. Saiful Islam (Admin - 01818273838)
-  SAIFUL_PRIMARY: 'sha256$f04629743363f413ab1d56cfaa1d9db15cd91c24e8c9ee529fe174f43952c24b',
+  SAIFUL_PRIMARY: 'sha256$6f9b0b33c9d0b22244e4b3cb38da5cbf45ca6f72e7805ed8dc61225254082026',
   // Standard Admin/Staff initial hash
-  ADMIN_DEFAULT: 'sha256$7d952b23c3d0c807c7b4974ebf7380b91e53c5feda19af10f5962c2cbd79cefc',
+  ADMIN_DEFAULT: 'sha256$4f7fa803b23e3dd10cb2703ad74b6b1136ac6c55c9c92183e2b9ba7b37a41dc8',
   // Standard Partner initial hash
   PARTNER_DEFAULT: 'sha256$e036012fb1a11b2c4861e0053fb5f38a6c1c06371f6f7443883e104973a1a6df'
 };
