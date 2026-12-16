@@ -74,7 +74,7 @@ function buildFilterUrl(state) {
   if (state.sub) searchParams.set('sub', state.sub);
   if (state.child) searchParams.set('child', state.child);
   if (state.brand) searchParams.set('brand', state.brand);
-  if (state.stock && state.stock !== 'in_stock') searchParams.set('stock', state.stock);
+  if (state.stock && state.stock !== 'all') searchParams.set('stock', state.stock);
   if (state.sort && state.sort !== 'featured') searchParams.set('sort', state.sort);
   if (state.search) searchParams.set('search', state.search);
   if (state.minPrice !== '' && state.minPrice !== null && state.minPrice !== undefined) searchParams.set('min_price', state.minPrice);
@@ -89,7 +89,7 @@ function computeFilteredCatalog(allProducts = [], state = {}) {
   const subCat = (state.sub || '').trim();
   const childCat = (state.child || '').trim();
   const brand = (state.brand || '').trim();
-  const stockFilter = state.stock || 'in_stock';
+  const stockFilter = state.stock || 'all';
   const sort = state.sort || 'featured';
   const search = (state.search || '').trim();
   const minP = state.minPrice !== '' && state.minPrice !== null && state.minPrice !== undefined ? Number(state.minPrice) : null;
@@ -138,27 +138,41 @@ function computeFilteredCatalog(allProducts = [], state = {}) {
     directMatches = applyCommonFilters([...searchRes.directMatches]);
     relatedProducts = applyCommonFilters([...searchRes.relatedProducts]);
 
+    const getPrice = (p) => {
+      const raw = p?.selling_price ?? p?.price ?? p?.regular_price ?? 0;
+      const num = Number(String(raw).replace(/[^\d.-]/g, ''));
+      return Number.isFinite(num) ? num : 0;
+    };
+    const getName = (p) => String(p?.name || p?.p_name || '').trim();
+
     if (sort === 'low_high') {
-      directMatches.sort((a, b) => Number(a.selling_price) - Number(b.selling_price));
-      relatedProducts.sort((a, b) => Number(a.selling_price) - Number(b.selling_price));
+      directMatches.sort((a, b) => getPrice(a) - getPrice(b));
+      relatedProducts.sort((a, b) => getPrice(a) - getPrice(b));
     } else if (sort === 'high_low') {
-      directMatches.sort((a, b) => Number(b.selling_price) - Number(a.selling_price));
-      relatedProducts.sort((a, b) => Number(b.selling_price) - Number(a.selling_price));
+      directMatches.sort((a, b) => getPrice(b) - getPrice(a));
+      relatedProducts.sort((a, b) => getPrice(b) - getPrice(a));
     } else if (sort === 'name_asc') {
-      directMatches.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-      relatedProducts.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+      directMatches.sort((a, b) => getName(a).localeCompare(getName(b), undefined, { sensitivity: 'base' }));
+      relatedProducts.sort((a, b) => getName(a).localeCompare(getName(b), undefined, { sensitivity: 'base' }));
     } else {
       relatedProducts = rotateProductsByTime(relatedProducts, 10, pageSize);
     }
     filteredProducts = [...directMatches, ...relatedProducts];
   } else {
+    const getPrice = (p) => {
+      const raw = p?.selling_price ?? p?.price ?? p?.regular_price ?? 0;
+      const num = Number(String(raw).replace(/[^\d.-]/g, ''));
+      return Number.isFinite(num) ? num : 0;
+    };
+    const getName = (p) => String(p?.name || p?.p_name || '').trim();
+
     filteredProducts = applyCommonFilters(filteredProducts);
     if (sort === 'low_high') {
-      filteredProducts.sort((a, b) => Number(a.selling_price) - Number(b.selling_price));
+      filteredProducts.sort((a, b) => getPrice(a) - getPrice(b));
     } else if (sort === 'high_low') {
-      filteredProducts.sort((a, b) => Number(b.selling_price) - Number(a.selling_price));
+      filteredProducts.sort((a, b) => getPrice(b) - getPrice(a));
     } else if (sort === 'name_asc') {
-      filteredProducts.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+      filteredProducts.sort((a, b) => getName(a).localeCompare(getName(b), undefined, { sensitivity: 'base' }));
     } else {
       filteredProducts = rotateProductsByTime(filteredProducts, 10, pageSize);
     }
@@ -429,7 +443,7 @@ function installShopFilterEngine() {
         : `মোট ${res.totalProducts} টি পণ্য পাওয়া গেছে • পেজ প্রতি ৬০ টি পণ্য প্রদর্শন`;
     }
 
-    const hasActive = Boolean(st.cat || st.sub || st.child || st.brand || st.stock !== 'in_stock' || st.search || st.minPrice || st.maxPrice);
+    const hasActive = Boolean(st.cat || st.sub || st.child || st.brand || st.stock !== 'all' || st.search || st.minPrice || st.maxPrice);
     const clearBtn = document.getElementById('shop-clear-all-btn');
     if (clearBtn) clearBtn.classList.toggle('hidden', !hasActive);
     const mobDot = document.getElementById('shop-mobile-active-dot');
@@ -446,6 +460,16 @@ function installShopFilterEngine() {
     if (liveSearch && document.activeElement !== liveSearch && liveSearch.value !== st.search) {
       liveSearch.value = st.search;
     }
+    const liveSearchClear = document.getElementById('shop-live-search-clear');
+    if (liveSearchClear) {
+      liveSearchClear.classList.toggle('hidden', !st.search);
+    }
+    document.querySelectorAll('[data-shop-price-range]').forEach(chip => {
+      const cMin = chip.getAttribute('data-min') || '';
+      const cMax = chip.getAttribute('data-max') || '';
+      const isMatch = String(st.minPrice || '') === cMin && String(st.maxPrice || '') === cMax;
+      chip.classList.toggle('is-active', isMatch);
+    });
     const minInp = document.getElementById('filter-min-price');
     if (minInp && document.activeElement !== minInp && minInp.value !== String(st.minPrice || '')) {
       minInp.value = String(st.minPrice || '');
@@ -505,7 +529,7 @@ function installShopFilterEngine() {
       if (resetBtn) {
         e.preventDefault();
         window.__dcbdApplyShopFilters({
-          cat: '', sub: '', child: '', brand: '', stock: 'in_stock',
+          cat: '', sub: '', child: '', brand: '', stock: 'all',
           sort: 'featured', search: '', minPrice: '', maxPrice: '', page: 1
         });
         return;
@@ -531,6 +555,15 @@ function installShopFilterEngine() {
         return;
       }
 
+      const clearSearchBtn = e.target.closest('#shop-live-search-clear');
+      if (clearSearchBtn) {
+        e.preventDefault();
+        const inp = document.getElementById('shop-live-search-input');
+        if (inp) inp.value = '';
+        window.__dcbdApplyShopFilters({ search: '', page: 1 });
+        return;
+      }
+
       const priceChip = e.target.closest('[data-shop-price-range]');
       if (priceChip) {
         e.preventDefault();
@@ -549,7 +582,7 @@ export async function renderShopPage(params = {}) {
   const subCat = (params.sub || '').trim();
   const childCat = (params.child || '').trim();
   const brand = (params.brand || '').trim();
-  const stockFilter = params.stock || (params.in_stock === '0' || params.in_stock === false ? 'all' : (params.in_stock === '1' || params.in_stock === true ? 'in_stock' : 'in_stock'));
+  const stockFilter = params.stock || (params.in_stock === '1' || params.in_stock === true ? 'in_stock' : 'all');
   const sort = params.sort || 'featured';
   const search = (params.search || '').trim();
   const minPrice = params.min_price !== undefined ? String(params.min_price) : '';
@@ -626,10 +659,260 @@ export async function renderShopPage(params = {}) {
     }, timeUntilNextRotate);
   }
 
-  const hasActiveFilters = Boolean(cat || subCat || childCat || brand || stockFilter !== 'in_stock' || search || minPrice || maxPrice);
+  const hasActiveFilters = Boolean(cat || subCat || childCat || brand || stockFilter !== 'all' || search || minPrice || maxPrice);
 
   return `
     <style id="dc-shop-products-styles">
+      #shop-page-root,
+      #shop-page-root * {
+        box-sizing: border-box;
+      }
+      #shop-page-root {
+        overflow-x: hidden;
+      }
+      .shop-main-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 24px;
+        align-items: start;
+      }
+      @media (min-width: 1024px) {
+        .shop-main-layout {
+          grid-template-columns: 280px minmax(0, 1fr);
+          gap: 28px;
+        }
+      }
+      .shop-sidebar-card {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 22px;
+        padding: 20px;
+        box-shadow: 0 4px 20px -4px rgba(15, 23, 42, 0.05);
+      }
+      .dark .shop-sidebar-card {
+        background: #0f172a;
+        border-color: rgba(255, 255, 255, 0.08);
+        box-shadow: 0 4px 24px -4px rgba(0, 0, 0, 0.35);
+      }
+      .shop-filter-section {
+        padding-top: 18px;
+        margin-top: 18px;
+        border-top: 1px solid #f1f5f9;
+      }
+      .dark .shop-filter-section {
+        border-top-color: rgba(255, 255, 255, 0.06);
+      }
+      .shop-filter-heading {
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.3px;
+        color: #0f172a;
+        margin: 0 0 10px 0;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .dark .shop-filter-heading {
+        color: #f8fafc;
+      }
+      .shop-filter-control {
+        width: 100%;
+        height: 42px;
+        padding: 0 14px;
+        border-radius: 12px;
+        border: 1px solid #e2e8f0;
+        background: #f8fafc;
+        color: #0f172a;
+        font-size: 12.5px;
+        font-weight: 600;
+        outline: none;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+      }
+      .shop-filter-control:focus {
+        border-color: #10b981;
+        background: #ffffff;
+        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.14);
+      }
+      .dark .shop-filter-control {
+        background: #1e293b;
+        border-color: rgba(255, 255, 255, 0.1);
+        color: #f8fafc;
+      }
+      .dark .shop-filter-control:focus {
+        border-color: #34d399;
+        background: #0f172a;
+      }
+      .shop-price-chip {
+        font-size: 11px;
+        font-weight: 700;
+        padding: 6px 12px;
+        border-radius: 9999px;
+        border: 1px solid #e2e8f0;
+        background: #f8fafc;
+        color: #475569;
+        cursor: pointer;
+        transition: all 0.18s ease;
+      }
+      .shop-price-chip:hover,
+      .shop-price-chip.is-active {
+        background: #ecfdf5;
+        border-color: #10b981;
+        color: #047857;
+      }
+      .dark .shop-price-chip {
+        background: #1e293b;
+        border-color: rgba(255, 255, 255, 0.08);
+        color: #cbd5e1;
+      }
+      .dark .shop-price-chip:hover,
+      .dark .shop-price-chip.is-active {
+        background: rgba(16, 185, 129, 0.18);
+        border-color: #34d399;
+        color: #6ee7b7;
+      }
+
+      /* Toolbar & Search Bar */
+      .shop-toolbar {
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 20px;
+        padding: 16px 18px;
+        box-shadow: 0 4px 16px -4px rgba(15, 23, 42, 0.04);
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      .dark .shop-toolbar {
+        background: #0f172a;
+        border-color: rgba(255, 255, 255, 0.08);
+      }
+      @media (min-width: 768px) {
+        .shop-toolbar {
+          flex-direction: row;
+          align-items: center;
+          justify-content: space-between;
+          padding: 16px 20px;
+        }
+      }
+      .shop-search-wrap {
+        position: relative;
+        width: 100%;
+        flex: 1;
+        min-width: 0;
+      }
+      @media (min-width: 768px) {
+        .shop-search-wrap {
+          max-width: 380px;
+        }
+      }
+      .shop-search-icon {
+        position: absolute;
+        left: 14px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #94a3b8;
+        pointer-events: none;
+        display: flex;
+        align-items: center;
+      }
+      .shop-search-input {
+        width: 100%;
+        height: 44px;
+        padding: 0 38px 0 42px;
+        border-radius: 14px;
+        border: 1.5px solid #e2e8f0;
+        background: #f8fafc;
+        color: #0f172a;
+        font-size: 13px;
+        font-weight: 500;
+        outline: none;
+        transition: all 0.2s ease;
+      }
+      .shop-search-input:focus {
+        border-color: #10b981;
+        background: #ffffff;
+        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.14);
+      }
+      .dark .shop-search-input {
+        background: #1e293b;
+        border-color: rgba(255, 255, 255, 0.1);
+        color: #f8fafc;
+      }
+      .dark .shop-search-input:focus {
+        border-color: #34d399;
+        background: #0f172a;
+      }
+      .shop-search-clear {
+        position: absolute;
+        right: 10px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        border: none;
+        background: #e2e8f0;
+        color: #475569;
+        font-size: 11px;
+        font-weight: 800;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+      }
+      .shop-search-clear.hidden {
+        display: none;
+      }
+      .dark .shop-search-clear {
+        background: #334155;
+        color: #e2e8f0;
+      }
+      .shop-toolbar-right {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        min-width: 0;
+      }
+      .shop-sort-wrap {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        flex: 1;
+      }
+      @media (min-width: 640px) {
+        .shop-sort-wrap {
+          flex: 0 0 auto;
+        }
+      }
+      .shop-sort-select {
+        height: 42px;
+        padding: 0 12px;
+        border-radius: 12px;
+        border: 1.5px solid #e2e8f0;
+        background: #f8fafc;
+        color: #0f172a;
+        font-size: 12.5px;
+        font-weight: 700;
+        outline: none;
+        cursor: pointer;
+        max-width: 100%;
+        width: 100%;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease;
+      }
+      .shop-sort-select:focus {
+        border-color: #10b981;
+        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.14);
+      }
+      .dark .shop-sort-select {
+        background: #1e293b;
+        border-color: rgba(255, 255, 255, 0.1);
+        color: #f8fafc;
+      }
+
       .product-grid {
         display: grid !important;
         grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)) !important;
@@ -647,7 +930,7 @@ export async function renderShopPage(params = {}) {
       @media (max-width: 640px) {
         .product-grid {
           grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-          gap: 0.5rem !important;
+          gap: 0.625rem !important;
         }
 
         .product-card {
@@ -686,7 +969,7 @@ export async function renderShopPage(params = {}) {
       }
     </style>
 
-    <div id="shop-page-root" class="space-y-6 pb-20">
+    <div id="shop-page-root" class="space-y-6 pb-20 px-1 sm:px-0">
       
       <!-- Breadcrumb & Page Header -->
       <div class="border-b border-slate-200/80 dark:border-slate-800 pb-4">
@@ -740,16 +1023,16 @@ export async function renderShopPage(params = {}) {
       </div>
 
       <!-- Main Layout: Sidebar Filter + Product Grid -->
-      <div class="grid grid-cols-1 lg:grid-cols-4 gap-6 items-start">
+      <div class="shop-main-layout">
         
         <!-- Filter Panel -->
-        <aside id="catalog-sidebar-filter" class="hidden lg:block bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-5 space-y-5 shadow-xs sticky top-20">
+        <aside id="catalog-sidebar-filter" class="hidden lg:block shop-sidebar-card lg:sticky lg:top-20">
           
-          <div class="flex items-center justify-between lg:hidden pb-3 border-b border-slate-100 dark:border-slate-800">
-            <span class="text-sm font-bold text-slate-900 dark:text-white">ফিল্টার অপশনসমূহ</span>
+          <div class="flex items-center justify-between lg:hidden pb-3.5 mb-4 border-b border-slate-100 dark:border-slate-800">
+            <span class="text-sm font-extrabold text-slate-900 dark:text-white">ফিল্টার অপশনসমূহ</span>
             <button
               type="button"
-              class="text-xs text-slate-400 hover:text-slate-600 p-1"
+              class="text-xs font-bold text-slate-500 hover:text-rose-600 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 rounded-lg"
               onclick="document.getElementById('catalog-sidebar-filter').classList.add('hidden')"
             >
               বন্ধ করুন ✕
@@ -758,27 +1041,27 @@ export async function renderShopPage(params = {}) {
 
           <!-- Stock Status Filter -->
           <div>
-            <h3 class="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white mb-2 flex items-center justify-between">
-              <span>📦 স্টক স্ট্যাটাস</span>
+            <h3 class="shop-filter-heading">
+              <span>📦</span> স্টক স্ট্যাটাস
             </h3>
             <select
               id="filter-stock-select"
-              class="form-control w-full py-2 px-3 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 font-semibold text-slate-800 dark:text-white outline-none"
+              class="shop-filter-control"
             >
+              <option value="all" ${stockFilter === 'all' ? 'selected' : ''}>সকল পণ্য (All Products)</option>
               <option value="in_stock" ${stockFilter === 'in_stock' ? 'selected' : ''}>ইন-স্টক পণ্য (In-Stock)</option>
               <option value="out_of_stock" ${stockFilter === 'out_of_stock' ? 'selected' : ''}>স্টক শেষ পণ্য (Out of Stock)</option>
-              <option value="all" ${stockFilter === 'all' ? 'selected' : ''}>সকল পণ্য (All)</option>
             </select>
           </div>
 
           <!-- Brand Dropdown Filter -->
-          <div class="border-t border-slate-100 dark:border-slate-800 pt-4">
-            <h3 class="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white mb-2 flex items-center justify-between">
-              <span>🏷️ ব্র্যান্ড ফিল্টার</span>
+          <div class="shop-filter-section">
+            <h3 class="shop-filter-heading">
+              <span>🏷️</span> ব্র্যান্ড ফিল্টার
             </h3>
             <select
               id="filter-brand-select"
-              class="form-control w-full py-2 px-3 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 font-medium text-slate-800 dark:text-white outline-none"
+              class="shop-filter-control"
             >
               <option value="">সকল ব্র্যান্ড (All Brands)</option>
               ${uniqueBrands.map(b => `
@@ -790,18 +1073,18 @@ export async function renderShopPage(params = {}) {
           </div>
 
           <!-- Price Range Filter (Instant Automatic) -->
-          <div class="border-t border-slate-100 dark:border-slate-800 pt-4">
-            <h3 class="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white mb-2">
-              <span>💰 দামের সীমা (৳)</span>
+          <div class="shop-filter-section">
+            <h3 class="shop-filter-heading">
+              <span>💰</span> দামের সীমা (৳)
             </h3>
-            <div class="grid grid-cols-2 gap-2">
+            <div class="grid grid-cols-2 gap-2.5">
               <input
                 type="number"
                 id="filter-min-price"
                 min="0"
                 value="${escapeHtml(minPrice)}"
                 placeholder="সর্বনিম্ন ৳"
-                class="form-control w-full py-1.5 px-2.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white outline-none"
+                class="shop-filter-control"
               />
               <input
                 type="number"
@@ -809,22 +1092,22 @@ export async function renderShopPage(params = {}) {
                 min="0"
                 value="${escapeHtml(maxPrice)}"
                 placeholder="সর্বোচ্চ ৳"
-                class="form-control w-full py-1.5 px-2.5 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white outline-none"
+                class="shop-filter-control"
               />
             </div>
-            <div class="flex flex-wrap gap-1.5 mt-2">
-              <button type="button" data-shop-price-range="1" data-min="" data-max="500" class="text-[10px] px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-slate-600 dark:text-slate-300 font-semibold">৳৫০০ এর নিচে</button>
-              <button type="button" data-shop-price-range="1" data-min="500" data-max="1500" class="text-[10px] px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-slate-600 dark:text-slate-300 font-semibold">৳৫০০ - ৳১৫০০</button>
-              <button type="button" data-shop-price-range="1" data-min="1500" data-max="" class="text-[10px] px-2 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 text-slate-600 dark:text-slate-300 font-semibold">৳১৫০০+</button>
+            <div class="flex flex-wrap gap-2 mt-3">
+              <button type="button" data-shop-price-range="1" data-min="" data-max="500" class="shop-price-chip ${!minPrice && maxPrice === '500' ? 'is-active' : ''}">৳৫০০ এর নিচে</button>
+              <button type="button" data-shop-price-range="1" data-min="500" data-max="1500" class="shop-price-chip ${minPrice === '500' && maxPrice === '1500' ? 'is-active' : ''}">৳৫০০ - ৳১৫০০</button>
+              <button type="button" data-shop-price-range="1" data-min="1500" data-max="" class="shop-price-chip ${minPrice === '1500' && !maxPrice ? 'is-active' : ''}">৳১৫০০+</button>
             </div>
           </div>
 
           <!-- Category Tree Filter -->
-          <div class="border-t border-slate-100 dark:border-slate-800 pt-4">
-            <h3 class="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white mb-3 flex items-center justify-between">
-              <span>📂 ক্যাটাগরি ফিল্টার</span>
+          <div class="shop-filter-section">
+            <h3 class="shop-filter-heading">
+              <span>📂</span> ক্যাটাগরি ফিল্টার
             </h3>
-            <div id="shop-category-tree-wrap" class="space-y-1 text-xs max-h-[420px] overflow-y-auto pr-1">
+            <div id="shop-category-tree-wrap" class="space-y-1.5 text-xs max-h-[380px] overflow-y-auto pr-1.5">
               ${renderCategoryTreeHtml(categoriesList, allProducts.length, state)}
             </div>
           </div>
@@ -832,28 +1115,40 @@ export async function renderShopPage(params = {}) {
         </aside>
 
         <!-- Right Products Column -->
-        <div class="lg:col-span-3 space-y-6">
+        <div class="min-w-0 space-y-6">
           
           <!-- Controls Toolbar: Live Search + Count + Sort -->
-          <div class="bg-white dark:bg-slate-900 p-3.5 sm:p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div id="shop-results-count" class="text-slate-500 dark:text-slate-400">
-              দেখাচ্ছে <strong class="text-slate-900 dark:text-white">${totalProducts === 0 ? 0 : startIndex + 1} - ${Math.min(startIndex + pageSize, totalProducts)}</strong> (সর্বমোট ${totalProducts} টির মধ্যে)
-            </div>
-
-            <div class="flex flex-wrap items-center gap-2.5 flex-1 sm:flex-initial justify-end">
+          <div class="shop-toolbar text-xs">
+            <div class="shop-search-wrap">
+              <span class="shop-search-icon">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+              </span>
               <input
-                type="search"
+                type="text"
                 id="shop-live-search-input"
                 value="${escapeHtml(search)}"
-                placeholder="🔍 তাৎক্ষণিক পণ্য খুঁজুন..."
-                class="form-control py-1.5 px-3 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-white outline-none w-full sm:w-52"
+                placeholder="পণ্য, ব্র্যান্ড বা ক্যাটাগরি খুঁজুন..."
+                class="shop-search-input"
+                autocomplete="off"
               />
+              <button
+                type="button"
+                id="shop-live-search-clear"
+                class="shop-search-clear ${search ? '' : 'hidden'}"
+                aria-label="সার্চ মুছুন"
+              >✕</button>
+            </div>
 
-              <div class="flex items-center gap-2">
-                <span class="text-slate-500 dark:text-slate-400 font-medium whitespace-nowrap">সর্ট:</span>
+            <div class="shop-toolbar-right">
+              <div id="shop-results-count" class="text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                দেখাচ্ছে <strong class="text-slate-900 dark:text-white">${totalProducts === 0 ? 0 : startIndex + 1} - ${Math.min(startIndex + pageSize, totalProducts)}</strong> (সর্বমোট ${totalProducts} টির মধ্যে)
+              </div>
+
+              <div class="shop-sort-wrap">
+                <span class="text-slate-500 dark:text-slate-400 font-semibold whitespace-nowrap">সর্ট:</span>
                 <select
                   id="catalog-sort-select"
-                  class="form-control py-1.5 px-3 text-xs rounded-xl bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 font-bold text-slate-800 dark:text-white outline-none"
+                  class="shop-sort-select"
                 >
                   <option value="featured" ${sort === 'featured' ? 'selected' : ''}>জনপ্রিয় পণ্য (১০ মি. ঘূর্ণায়মান)</option>
                   <option value="low_high" ${sort === 'low_high' ? 'selected' : ''}>দাম: কম থেকে বেশি (Low to High)</option>
