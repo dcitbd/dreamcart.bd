@@ -158,8 +158,8 @@ DEFAULT_MARKETS = [
 ]
 
 DEFAULT_ADMIN_WORKER = [
-    {'id': 'dcibd-em-000001', 'user_id': 'dcibd-em-000001', 'USER_ID': 'dcibd-em-000001', 'profile_photo': '/public/icon/logo.png', 'name': 'Jainal Abedin', 'mobile': '01581703822', 'phone': '01581703822', 'mail': 'jainal.dcitbd@gmail.com', 'email': 'jainal.dcitbd@gmail.com', 'address': 'BaraPara, Adarsha Sadar, Cumilla', 'worker_type': 'Super Admin', 'role': 'Full Access', 'user_name': '01581703822', 'status': 'Active'},
-    {'id': 'dcibd-em-000002', 'user_id': 'dcibd-em-000002', 'USER_ID': 'dcibd-em-000002', 'profile_photo': '/public/icon/logo.png', 'name': 'Saiful Islam', 'mobile': '01818273838', 'phone': '01818273838', 'mail': 'saiful05333@gmail.com', 'email': 'saiful05333@gmail.com', 'address': 'BaraPara, Adarsha Sadar, Cumilla', 'worker_type': 'Admin', 'role': 'Full Access', 'user_name': '01818273838', 'status': 'Active'},
+    {'id': 'dcibd-em-000001', 'user_id': 'dcibd-em-000001', 'USER_ID': 'dcibd-em-000001', 'profile_photo': '/public/icon/logo.png', 'name': 'Jainal Abedin', 'mobile': '01581703822', 'phone': '01581703822', 'mail': 'jainal.dcitbd@gmail.com', 'email': 'jainal.dcitbd@gmail.com', 'address': 'BaraPara, Adarsha Sadar, Cumilla', 'worker_type': 'Super Admin', 'role': 'Full Access', 'user_name': '01581703822', 'password_hash': 'sha256$8df144f02715b121b432e07b4c989833ac007c3fcf72a3bcf8289605c463aa23', 'status': 'Active'},
+    {'id': 'dcibd-em-000002', 'user_id': 'dcibd-em-000002', 'USER_ID': 'dcibd-em-000002', 'profile_photo': '/public/icon/logo.png', 'name': 'Saiful Islam', 'mobile': '01818273838', 'phone': '01818273838', 'mail': 'saiful05333@gmail.com', 'email': 'saiful05333@gmail.com', 'address': 'BaraPara, Adarsha Sadar, Cumilla', 'worker_type': 'Admin', 'role': 'Full Access', 'user_name': '01818273838', 'password_hash': 'sha256$6f9b0b33c9d0b22244e4b3cb38da5cbf45ca6f72e7805ed8dc61225254082026', 'status': 'Active'},
 ]
 
 DEFAULT_COURIERS = [
