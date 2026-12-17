@@ -3422,11 +3422,112 @@ window.openBulkSelectedProductsModal = function(mode) {
 
   window.__parsedBulkPriceRows = [];
 
+  window.fetchGoogleSheetRows = async function(rawUrl) {
+    const u = String(rawUrl || '').trim();
+    if (!u) throw new Error('EMPTY_URL');
+    const idMatch = u.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/i);
+    if (!idMatch || !idMatch[1]) throw new Error('INVALID_URL');
+    const sheetId = idMatch[1];
+    const gidMatch = u.match(/[#?&]gid=([0-9]+)/i);
+    const gid = gidMatch ? gidMatch[1] : '0';
+    const csvUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${gid}`;
+    const resp = await fetch(csvUrl, { cache: 'no-store' });
+    if (!resp.ok) throw new Error('HTTP_' + resp.status);
+    const csvText = await resp.text();
+    return window.parseCsvLinesToRows(csvText);
+  };
+
+  window.renderBulkPricePreviewFromRows = function(rows) {
+    if (!Array.isArray(rows) || rows.length === 0) {
+      if (toast && toast.show) toast.show({ type: 'error', title: 'ডাটা পাওয়া যায়নি', message: 'ফাইল বা লিংক থেকে কোনো বৈধ সারি পাওয়া যায়নি।' });
+      return [];
+    }
+    const firstRowStr = (rows[0] || []).join(' ').toLowerCase();
+    const hasHeader = firstRowStr.includes('sku') || firstRowStr.includes('buying') || firstRowStr.includes('selling') || firstRowStr.includes('price');
+    const dataRows = hasHeader ? rows.slice(1) : rows;
+    const autoTier = document.getElementById('bulk-price-auto-tier-cb')?.checked !== false;
+    const parsed = [];
+
+    dataRows.forEach(r => {
+      const sku = (r[0] || '').trim();
+      const name = (r[1] || '').trim();
+      if (!sku && !name) return;
+      const bp = Number(r[2] || 0);
+      const rawSp = Number(r[3] || 0);
+      const calc = window.calculateAllPricesFromBuying(bp, (!autoTier && rawSp > 0) ? rawSp : (bp === 0 && rawSp > 0 ? rawSp : null));
+      const sp = (!autoTier && rawSp > 0) ? rawSp : (bp > 0 ? calc.selling_price : rawSp);
+      const origRate = window.getTieredSellingMarkupRate(sp);
+      const op = Number(r[4] || 0) > 0 && !autoTier ? Number(r[4]) : Math.round(sp + sp * origRate);
+      const wp = Number(r[5] || 0) > 0 && !autoTier ? Number(r[5]) : (bp > 0 ? calc.wholesale_price : Math.round(sp * 0.85));
+      const minQ = Number(r[6] || 0) > 0 && !autoTier ? Number(r[6]) : (sp <= 200 ? 10 : 5);
+      const stock = r[7] !== undefined && r[7] !== '' ? Number(r[7]) : null;
+      parsed.push({ sku, name, buying_price: bp, selling_price: sp, original_price: op, wholesale_price: wp, min_order_q: minQ, stock });
+    });
+
+    window.__parsedBulkPriceRows = parsed;
+    const previewEl = document.getElementById('bulk-price-sheet-preview');
+    if (previewEl) {
+      previewEl.innerHTML = `
+        <div class="p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-2 max-w-full overflow-hidden">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-bold text-emerald-700 dark:text-emerald-300">✅ মোট ${parsed.length} টি পণ্যের প্রাইজ ডাটা লোড হয়েছে!</span>
+            <button type="button" onclick="window.applyUploadedBulkPriceSheet()" class="btn-primary py-1.5 px-4 text-xs font-bold">এখনই প্রাইজ আপডেট কার্যকর করুন →</button>
+          </div>
+          <div class="dc-bulk-scroll-box border bg-white dark:bg-slate-900">
+            <table class="w-full text-left text-[11px] min-w-[640px]">
+              <thead class="bg-slate-100 dark:bg-slate-800 text-[10px] uppercase sticky top-0">
+                <tr><th class="p-2">SKU</th><th class="p-2">P_Name</th><th class="p-2">Buying</th><th class="p-2">Selling</th><th class="p-2">Original</th><th class="p-2">Wholesale</th><th class="p-2">Min_Q</th></tr>
+              </thead>
+              <tbody class="divide-y">
+                ${parsed.slice(0, 200).map(item => `
+                  <tr>
+                    <td class="p-2 font-mono font-bold whitespace-nowrap">${item.sku}</td>
+                    <td class="p-2 truncate max-w-[160px]">${item.name}</td>
+                    <td class="p-2 font-mono whitespace-nowrap">৳${item.buying_price}</td>
+                    <td class="p-2 font-mono font-bold text-emerald-600 whitespace-nowrap">৳${item.selling_price}</td>
+                    <td class="p-2 font-mono whitespace-nowrap">৳${item.original_price}</td>
+                    <td class="p-2 font-mono whitespace-nowrap">৳${item.wholesale_price}</td>
+                    <td class="p-2 font-mono whitespace-nowrap">${item.min_order_q}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+    return parsed;
+  };
+
+  window.handleBulkPriceGoogleSheetLoad = async function(btnEl) {
+    const rawUrl = document.getElementById('adm-bulk-price-gsheet-url')?.value.trim() || '';
+    if (!rawUrl) {
+      if (toast && toast.show) toast.show({ type: 'warning', title: 'লিংক দিন', message: 'অনুগ্রহ করে Google Sheet লিংক পেস্ট করুন।' });
+      return;
+    }
+    if (btnEl) { btnEl.disabled = true; btnEl.textContent = '⏳...'; }
+    try {
+      const rows = await window.fetchGoogleSheetRows(rawUrl);
+      const parsed = window.renderBulkPricePreviewFromRows(rows);
+      if (parsed.length > 0 && toast && toast.show) {
+        toast.show({ type: 'success', title: 'Google Sheet লোড সম্পন্ন', message: `${parsed.length} টি প্রাইজ রেকর্ড প্রিভিউতে প্রস্তুত!` });
+      }
+    } catch (e) {
+      if (toast && toast.show) toast.show({ type: 'error', title: 'লোড ব্যর্থ', message: 'Google Sheet টি "Anyone with link can view" করে আবার চেষ্টা করুন।' });
+    } finally {
+      if (btnEl) { btnEl.disabled = false; btnEl.textContent = '🌐 লোড'; }
+    }
+  };
+
   window.handleBulkPriceSheetUpload = async function(fileInput) {
     const file = fileInput?.files?.[0];
     if (!file) return;
-    if (toast && toast.show) toast.show({ type: 'info', title: 'ফাইল প্রসেসিং...', message: `${file.name} থেকে প্রাইজ ডাটা পড়া হচ্ছে...` });
+    if (toast && toast.show) toast.show({ type: 'info', title: 'ফাইল প্রসেসিং...', message: `${file.name} থেকে প্রাইজ ডাটা পড়া হচ্ছে...` });
     const rows = await window.parseAnyBulkUploadFile(file);
+    const parsed = window.renderBulkPricePreviewFromRows(rows);
+    if (parsed.length > 0) window.applyUploadedBulkPriceSheet();
+    if (fileInput) fileInput.value = '';
+    return;
     if (true) {
       if (rows.length === 0) return;
 
@@ -3544,11 +3645,90 @@ window.openBulkSelectedProductsModal = function(mode) {
 
   window.__parsedBulkImageRows = [];
 
+  window.renderBulkImagePreviewFromRows = function(rows) {
+    if (!Array.isArray(rows) || rows.length === 0) {
+      if (toast && toast.show) toast.show({ type: 'error', title: 'ডাটা পাওয়া যায়নি', message: 'ফাইল বা লিংক থেকে কোনো বৈধ সারি পাওয়া যায়নি।' });
+      return [];
+    }
+    const firstRowStr = (rows[0] || []).join(' ').toLowerCase();
+    const hasHeader = firstRowStr.includes('sku') || firstRowStr.includes('image') || firstRowStr.includes('p_name') || firstRowStr.includes('ছবি');
+    const headerMeta = hasHeader && window.buildBulkHeaderMap ? window.buildBulkHeaderMap(rows[0]) : { map: {}, imgCols: [] };
+    const dataRows = hasHeader ? rows.slice(1) : rows;
+    const parsed = [];
+
+    dataRows.forEach(r => {
+      const sku = (r[0] || '').trim();
+      const name = (r.length >= 3 ? r[1] : '').trim();
+      const imgSources = [];
+      if (headerMeta.imgCols && headerMeta.imgCols.length > 0) {
+        headerMeta.imgCols.forEach(ci => {
+          if (r[ci] && String(r[ci]).trim()) imgSources.push(String(r[ci]).trim());
+        });
+      } else {
+        for (let ci = (r.length >= 3 ? 2 : 1); ci < r.length; ci++) {
+          if (r[ci] && String(r[ci]).trim()) imgSources.push(String(r[ci]).trim());
+        }
+      }
+      if ((!sku && !name) || imgSources.length === 0) return;
+      const imgs = window.extractAllBulkImages ? window.extractAllBulkImages(imgSources) : parseImageUrlsList(imgSources.join(','));
+      if (imgs.length > 0) parsed.push({ sku, name, images: imgs, thumbnail: imgs[0] });
+    });
+
+    window.__parsedBulkImageRows = parsed;
+    const previewEl = document.getElementById('bulk-image-sheet-preview');
+    if (previewEl) {
+      previewEl.innerHTML = `
+        <div class="p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-2 max-w-full overflow-hidden">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-bold text-emerald-700 dark:text-emerald-300">✅ মোট ${parsed.length} টি পণ্যের ছবি লোড হয়েছে!</span>
+            <button type="button" onclick="window.applyUploadedBulkImageSheet()" class="btn-primary py-1.5 px-4 text-xs font-bold">এখনই ছবি আপডেট কার্যকর করুন →</button>
+          </div>
+          <div class="dc-bulk-scroll-box grid grid-cols-2 sm:grid-cols-4 gap-2 p-1 bg-white/60 dark:bg-slate-900/60 border">
+            ${parsed.slice(0, 200).map(item => `
+              <div class="p-2 rounded-xl bg-white dark:bg-slate-900 border flex items-center gap-2 min-w-0">
+                <img src="${item.thumbnail}" referrerpolicy="no-referrer" class="w-10 h-10 rounded-lg object-cover border flex-shrink-0" onerror="window.handleDcbdLogoError ? window.handleDcbdLogoError(this) : (this.src='/icon/logo.png');" />
+                <div class="min-w-0 text-[10px]">
+                  <div class="font-mono font-bold truncate">${item.sku || item.name}</div>
+                  <div class="text-slate-400 truncate">${item.images.length} টি ছবি</div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+    return parsed;
+  };
+
+  window.handleBulkImageGoogleSheetLoad = async function(btnEl) {
+    const rawUrl = document.getElementById('adm-bulk-image-gsheet-url')?.value.trim() || '';
+    if (!rawUrl) {
+      if (toast && toast.show) toast.show({ type: 'warning', title: 'লিংক দিন', message: 'অনুগ্রহ করে Google Sheet লিংক পেস্ট করুন।' });
+      return;
+    }
+    if (btnEl) { btnEl.disabled = true; btnEl.textContent = '⏳...'; }
+    try {
+      const rows = await window.fetchGoogleSheetRows(rawUrl);
+      const parsed = window.renderBulkImagePreviewFromRows(rows);
+      if (parsed.length > 0 && toast && toast.show) {
+        toast.show({ type: 'success', title: 'Google Sheet লোড সম্পন্ন', message: `${parsed.length} টি পণ্যের ছবি প্রিভিউতে প্রস্তুত!` });
+      }
+    } catch (e) {
+      if (toast && toast.show) toast.show({ type: 'error', title: 'লোড ব্যর্থ', message: 'Google Sheet টি "Anyone with link can view" করে আবার চেষ্টা করুন।' });
+    } finally {
+      if (btnEl) { btnEl.disabled = false; btnEl.textContent = '🌐 লোড'; }
+    }
+  };
+
   window.handleBulkImageSheetUpload = async function(fileInput) {
     const file = fileInput?.files?.[0];
     if (!file) return;
-    if (toast && toast.show) toast.show({ type: 'info', title: 'ফাইল প্রসেসিং...', message: `${file.name} থেকে ছবির লিংক পড়া হচ্ছে...` });
+    if (toast && toast.show) toast.show({ type: 'info', title: 'ফাইল প্রসেসিং...', message: `${file.name} থেকে ছবির লিংক পড়া হচ্ছে...` });
     const rows = await window.parseAnyBulkUploadFile(file);
+    const parsed = window.renderBulkImagePreviewFromRows(rows);
+    if (parsed.length > 0) window.applyUploadedBulkImageSheet();
+    if (fileInput) fileInput.value = '';
+    return;
     if (true) {
       if (rows.length === 0) return;
 
@@ -3823,7 +4003,7 @@ window.openBulkSelectedProductsModal = function(mode) {
             <span class="font-bold text-emerald-700 dark:text-emerald-300">✅ ${sourceLabel ? sourceLabel + ' থেকে ' : ''}${parsed.length} টি পণ্য (২৩ কলাম + সব ছবিসহ) প্রস্তুত!</span>
             <button type="button" id="btn-apply-bulk-products-save" onclick="window.applyUploadedBulkProductSheet(this)" class="btn-primary py-1.5 px-4 text-xs font-bold">💾 সংরক্ষণ ও লাইভ করুন →</button>
           </div>
-          <div class="max-h-64 overflow-auto border rounded-xl bg-white dark:bg-slate-900">
+          <div class="dc-bulk-scroll-box border bg-white dark:bg-slate-900" style="max-height:270px;overflow:auto;max-width:100%;">
             <table class="w-full text-left text-[11px] min-w-[780px]">
               <thead class="bg-slate-100 dark:bg-slate-800 text-[10px] uppercase">
                 <tr>
@@ -3838,7 +4018,7 @@ window.openBulkSelectedProductsModal = function(mode) {
                 </tr>
               </thead>
               <tbody class="divide-y">
-                ${parsed.slice(0, 40).map(item => `
+                ${parsed.slice(0, 200).map(item => `
                   <tr>
                     <td class="p-2 whitespace-nowrap">
                       <div class="flex items-center gap-1">
@@ -12087,7 +12267,7 @@ installAdminOrdersVisitorsCustomersReviewsUpgrade();
     }
 
     modal.innerHTML = `
-      <div class="bg-white dark:bg-slate-900 p-6 rounded-3xl border shadow-2xl max-w-2xl w-full space-y-4 text-xs">
+      <div class="bg-white dark:bg-slate-900 p-5 rounded-3xl border shadow-2xl w-full space-y-3 text-xs" style="max-width:min(760px,calc(100vw - 24px));max-height:calc(100vh - 32px);overflow-y:auto;overflow-x:hidden;box-sizing:border-box;">
         <div class="flex items-center justify-between border-b pb-3">
           <div>
             <h4 class="font-black text-sm text-slate-900 dark:text-white">${schema.title}</h4>
@@ -12096,18 +12276,25 @@ installAdminOrdersVisitorsCustomersReviewsUpgrade();
           <button type="button" class="text-slate-400 hover:text-rose-500 font-bold text-sm" onclick="document.getElementById('modal-universal-bulk-upload')?.classList.add('hidden')">✕</button>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border space-y-2">
-            <div class="font-bold text-slate-800 dark:text-white">ধাপ ১: নমুনা সীট ডাউনলোড</div>
-            <div class="text-[10px] text-slate-500 font-mono break-all">কলাম: ${schema.headers.join(', ')}</div>
-            <button type="button" onclick="window.downloadUniversalBulkSample('${moduleKey}')" class="btn-secondary py-1.5 px-3 font-bold w-full text-emerald-700 border-emerald-300">
-              📥 নমুনা সীট ডাউনলোড (.CSV)
-            </button>
+        <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-bold text-slate-800 dark:text-white text-[11px]">কলাম: <span class="font-mono font-normal text-slate-500">${schema.headers.join(' | ')}</span></span>
+            <button type="button" onclick="window.downloadUniversalBulkSample('${moduleKey}')" class="btn-secondary py-1 px-2.5 text-[10px] font-bold text-emerald-700 border-emerald-300">📥 টেমপ্লেট (.CSV)</button>
           </div>
-          <div class="p-3.5 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-dashed border-emerald-400 flex flex-col items-center justify-center text-center space-y-2">
-            <div class="font-bold text-slate-900 dark:text-white">ধাপ ২: ফাইল আপলোড করুন</div>
-            <label class="btn-primary py-2 px-4 font-bold cursor-pointer inline-block">
-              <span>📂 Excel / CSV / PDF নির্বাচন</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border space-y-2 min-w-0">
+            <div class="font-bold text-slate-800 dark:text-white">১) Google Sheet লিংক থেকে</div>
+            <div class="flex gap-1.5">
+              <input type="text" id="universal-bulk-gsheet-url" class="form-control text-[11px] flex-1 min-w-0 py-1.5 px-2.5 rounded-xl font-mono" placeholder="https://docs.google.com/spreadsheets/d/..." />
+              <button type="button" onclick="window.handleUniversalBulkGoogleSheetLoad && window.handleUniversalBulkGoogleSheetLoad('${moduleKey}', this)" class="btn-primary py-1.5 px-3 text-[11px] font-bold whitespace-nowrap">🌐 লোড</button>
+            </div>
+          </div>
+          <div class="p-3 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-dashed border-emerald-400 flex flex-col items-center justify-center text-center space-y-1.5 min-w-0">
+            <div class="font-bold text-slate-900 dark:text-white">২) Excel / CSV ফাইল আপলোড</div>
+            <label class="btn-primary py-1.5 px-4 font-bold cursor-pointer inline-block text-[11px]">
+              <span>📂 .XLSX / .CSV নির্বাচন</span>
               <input type="file" accept=".xlsx,.xls,.csv,.tsv,.txt,.pdf" class="hidden" onchange="window.handleUniversalBulkFileSelect(this, '${moduleKey}')" />
             </label>
           </div>
@@ -12121,7 +12308,7 @@ installAdminOrdersVisitorsCustomersReviewsUpgrade();
           <textarea id="universal-bulk-paste-input" rows="3" placeholder="${schema.headers.join(' | ')}" class="form-control text-[11px] w-full p-2 rounded-xl font-mono"></textarea>
         </div>
 
-        <div id="universal-bulk-preview-box" class="max-h-56 overflow-y-auto"></div>
+        <div id="universal-bulk-preview-box" style="width:100%;max-width:100%;max-height:240px;overflow:auto;box-sizing:border-box;"></div>
 
         <div class="flex items-center justify-end gap-2 pt-2 border-t">
           <button type="button" class="btn-secondary py-1.5 px-4" onclick="document.getElementById('modal-universal-bulk-upload')?.classList.add('hidden')">বন্ধ করুন</button>
@@ -12177,15 +12364,15 @@ installAdminOrdersVisitorsCustomersReviewsUpgrade();
     if (prevBox) {
       const previewCols = mapped[0] ? Object.keys(mapped[0]).filter(k => k !== 'id' && k !== 'link' && k !== 'position').slice(0, 7) : schema.headers.slice(0, 7);
       prevBox.innerHTML = `
-        <div class="p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 space-y-2">
+        <div class="p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 space-y-2" style="max-width:100%;overflow:hidden;box-sizing:border-box;">
           <div class="font-bold text-emerald-700 dark:text-emerald-300">✅ মোট ${mapped.length} টি রেকর্ড সঠিকভাবে রিড হয়েছে!</div>
-          <div class="overflow-x-auto border rounded-xl bg-white dark:bg-slate-900">
+          <div style="width:100%;max-width:100%;max-height:190px;overflow:auto;border-radius:10px;box-sizing:border-box;" class="border bg-white dark:bg-slate-900">
             <table class="w-full text-left text-[11px]">
-              <thead class="bg-slate-100 dark:bg-slate-800 text-[10px]">
-                <tr>${previewCols.map(h => `<th class="p-2">${h}</th>`).join('')}</tr>
+              <thead class="bg-slate-100 dark:bg-slate-800 text-[10px] sticky top-0">
+                <tr>${previewCols.map(h => `<th class="p-2 whitespace-nowrap">${h}</th>`).join('')}</tr>
               </thead>
               <tbody class="divide-y">
-                ${mapped.slice(0, 15).map(m => `<tr>${previewCols.map(k => `<td class="p-2 truncate max-w-[140px]">${String(m[k] ?? '')}</td>`).join('')}</tr>`).join('')}
+                ${mapped.slice(0, 200).map(m => `<tr>${previewCols.map(k => `<td class="p-2 truncate max-w-[140px] whitespace-nowrap">${String(m[k] ?? '')}</td>`).join('')}</tr>`).join('')}
               </tbody>
             </table>
           </div>
@@ -12194,6 +12381,23 @@ installAdminOrdersVisitorsCustomersReviewsUpgrade();
     }
     if (saveBtn && mapped.length > 0) {
       saveBtn.classList.remove('hidden');
+    }
+  };
+
+  window.handleUniversalBulkGoogleSheetLoad = async function(moduleKey, btnEl) {
+    const rawUrl = document.getElementById('universal-bulk-gsheet-url')?.value.trim() || '';
+    if (!rawUrl) {
+      if (window.toast && window.toast.warning) window.toast.warning('Google Sheet লিংক দিন।', 'লিংক প্রয়োজন');
+      return;
+    }
+    if (btnEl) { btnEl.disabled = true; btnEl.textContent = '⏳...'; }
+    try {
+      const rows = await window.fetchGoogleSheetRows(rawUrl);
+      window.processUniversalBulkRows(rows, moduleKey);
+    } catch (e) {
+      if (window.toast && window.toast.error) window.toast.error('Google Sheet টি "Anyone with link can view" করে আবার চেষ্টা করুন।', 'লোড ব্যর্থ');
+    } finally {
+      if (btnEl) { btnEl.disabled = false; btnEl.textContent = '🌐 লোড'; }
     }
   };
 
