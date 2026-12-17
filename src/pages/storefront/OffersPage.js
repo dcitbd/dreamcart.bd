@@ -926,7 +926,7 @@ export function renderOffersPage() {
           <div class="of-status-actions">
             <div class="of-live-badge">
               <span class="of-live-dot"></span>
-              <span>এডমিন প্যানেল লাইভ সিঙ্কড • ${escapeHtml(lastSyncTime)}</span>
+              <span>লাইভ সিঙ্কড • ${escapeHtml(lastSyncTime)}</span>
             </div>
             <button
               type="button"
