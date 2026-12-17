@@ -1041,7 +1041,7 @@ export function renderCategoryBrandModule({ products = [], categories = [], bran
                   <button type="button" class="btn-primary py-2 px-4 font-bold shadow" onclick="window.openAdminBannerModal('')">
                     + নতুন ব্যানার যুক্ত করুন
                   </button>
-                  <button type="button" class="btn-secondary py-2 px-3" onclick="window.exportGenericCsv('Banners_Export', ['Banner_ID', 'Title', 'Image_URL', 'Link', 'Sort_Order', 'Status', 'Created_At'], (window.getAdminBannersList ? window.getAdminBannersList() : []).map((b, i) => [b.banner_id || '', b.title || '', b.image_url || '', b.link_url || '', b.sort_order ?? b.position ?? (i + 1), b.status || 'Active', b.created_at || '']))">
+                  <button type="button" class="btn-secondary py-2 px-3" onclick="window.exportGenericCsv('Banners_Export', ['Title', 'Subtitle', 'Image_URL', 'Target_URL', 'CTA_Text', 'Slide_Position', 'Status'], (window.getAdminBannersList ? window.getAdminBannersList() : []).map((b, i) => [b.title || '', b.subtitle || '', b.image_url || '', b.target_url || b.link_url || b.link || '/products', b.cta_text || b.button_text || '', b.slide_position ?? b.sort_order ?? b.position ?? (i + 1), b.status || 'Active']))">
                     📥 CSV
                   </button>
                   <button type="button" class="btn-secondary py-2 px-3" onclick="window.printActiveSection()">
@@ -1086,20 +1086,14 @@ export function renderCategoryBrandModule({ products = [], categories = [], bran
               <form id="form-add-banner-dedicated" class="space-y-3" onsubmit="window.handleAdminAddBanner(event)">
                 <input type="hidden" id="adm-edit-banner-id" value="" />
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label class="block font-bold mb-1">Banner_ID</label>
-                    <input type="text" id="adm-new-banner-id" placeholder="ফাঁকা রাখলে অটো তৈরি হবে" class="form-control text-xs w-full py-2 px-3 rounded-xl font-mono font-bold" />
-                  </div>
-                  <div>
-                    <label class="block font-bold mb-1">Created_At</label>
-                    <input type="text" id="adm-new-banner-created-at" class="form-control text-xs w-full py-2 px-3 rounded-xl font-mono" />
-                  </div>
-                </div>
-
                 <div>
                   <label class="block font-bold mb-1">Title *</label>
                   <input type="text" id="adm-new-banner-title" required placeholder="ব্যানার শিরোনাম লিখুন" class="form-control text-xs w-full py-2 px-3 rounded-xl font-bold" />
+                </div>
+
+                <div>
+                  <label class="block font-bold mb-1">Subtitle</label>
+                  <input type="text" id="adm-new-banner-subtitle" placeholder="সাবটাইটেল লিখুন" class="form-control text-xs w-full py-2 px-3 rounded-xl" />
                 </div>
 
                 <div class="space-y-2">
@@ -1121,14 +1115,20 @@ export function renderCategoryBrandModule({ products = [], categories = [], bran
                   <img id="adm-banner-modal-preview" src="" referrerpolicy="no-referrer" class="hidden w-full h-28 object-cover rounded-xl border border-slate-200 dark:border-slate-700" onerror="this.classList.add('hidden')" />
                 </div>
 
-                <div>
-                  <label class="block font-bold mb-1">Link</label>
-                  <input type="text" id="adm-new-banner-link" placeholder="/products" value="/products" class="form-control text-xs w-full py-2 px-3 rounded-xl font-mono" />
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block font-bold mb-1">Target_URL</label>
+                    <input type="text" id="adm-new-banner-link" placeholder="/products" value="/products" class="form-control text-xs w-full py-2 px-3 rounded-xl font-mono" />
+                  </div>
+                  <div>
+                    <label class="block font-bold mb-1">CTA_Text</label>
+                    <input type="text" id="adm-new-banner-cta" placeholder="এখনই দেখুন →" value="এখনই দেখুন →" class="form-control text-xs w-full py-2 px-3 rounded-xl font-bold" />
+                  </div>
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
                   <div>
-                    <label class="block font-bold mb-1">Sort_Order</label>
+                    <label class="block font-bold mb-1">Slide_Position</label>
                     <input type="number" id="adm-new-banner-pos" min="1" value="1" class="form-control text-xs w-full py-2 px-3 rounded-xl font-mono font-bold" />
                   </div>
                   <div>
