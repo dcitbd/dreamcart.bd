@@ -158,13 +158,14 @@ function normalizeBannerRecord(b, idx) {
   };
   const statusRaw = pick(['status', 'Status'], 'Active').toLowerCase();
   const isActive = statusRaw !== 'inactive' && statusRaw !== 'disabled' && statusRaw !== 'false' && statusRaw !== '0' && statusRaw !== 'নিষ্ক্রিয়';
-  const orderNum = parseFloat(pick(['sort_order', 'Sort_Order', 'position', 'Position', 'order'], String(idx + 1)));
+  const orderNum = parseFloat(pick(['slide_position', 'Slide_Position', 'sort_order', 'Sort_Order', 'position', 'Position', 'order'], String(idx + 1)));
   return {
     banner_id: pick(['banner_id', 'Banner_ID', 'id', 'ID'], 'BAN-' + (idx + 1)),
     title: pick(['title', 'Title', 'name'], ''),
     subtitle: pick(['subtitle', 'Subtitle'], ''),
     image_url: normalizeHomeBannerUrl(pick(['image_url', 'Image_URL', 'image', 'Image', 'banner_image'], '')),
-    link_url: pick(['link', 'Link', 'link_url', 'Link_URL', 'target_url', 'url'], '/products'),
+    link_url: pick(['target_url', 'Target_URL', 'link_url', 'Link_URL', 'link', 'Link', 'url'], '/products'),
+    cta_text: pick(['cta_text', 'CTA_Text', 'button_text'], 'এখনই দেখুন →'),
     sort_order: isNaN(orderNum) ? (idx + 1) : orderNum,
     status: isActive ? 'Active' : 'Inactive',
     isActive,
@@ -873,8 +874,9 @@ export async function renderHomePage() {
                 <div class="dc-hero-inner">
                   <div class="min-w-0">
                     ${titleText ? `<h1 class="dc-hero-title">${escHtml(titleText)}</h1>` : ''}
+                    ${b.subtitle ? `<p class="dc-hero-sub">${escHtml(b.subtitle)}</p>` : ''}
                     <div class="dc-hero-actions">
-                      <a href="${escHtml(linkUrl)}" class="btn-primary py-2.5 px-5 text-xs sm:text-sm font-black shadow-lg">এখনই দেখুন →</a>
+                      <a href="${escHtml(linkUrl)}" class="btn-primary py-2.5 px-5 text-xs sm:text-sm font-black shadow-lg">${escHtml(b.cta_text || 'এখনই দেখুন →')}</a>
                       <a href="/offers" class="dc-hero-btn-sec">অফারসমূহ</a>
                     </div>
                   </div>
