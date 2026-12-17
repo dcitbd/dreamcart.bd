@@ -1158,38 +1158,43 @@ export function renderCategoryBrandModule({ products = [], categories = [], bran
 
 export function renderBulkToolsModule({ categories = [] }) {
   return `
-          <!-- 3. Bulk Product Upload Page (নমুনা সীট ডাউনলোড এবং সীট আপলোড করেই পণ্য আপডেট) -->
+          <!-- 3. Bulk Product Upload Page (Google Sheet Link, Excel, CSV & Pipe Paste — 23 Columns + Multi-Image) -->
           <div id="page-prod-bulk-add" class="admin-page-view hidden space-y-4">
-            <div class="dc-admin-card space-y-4 max-w-4xl">
+            <div class="dc-admin-card space-y-4 max-w-5xl">
               <div class="border-b pb-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
-                  <h3 class="font-bold text-sm text-slate-900 dark:text-white">📥 বাল্ক পণ্য আপলোড</h3>
-                  <p class="text-[11px] text-slate-400">নমুনা সীট ডাউনলোড করুন এবং সীট ফাইল আপলোড করেই এক ক্লিকে সকল পণ্য যুক্ত বা আপডেট করুন</p>
+                  <h3 class="font-bold text-sm text-slate-900 dark:text-white">📥 বাল্ক পণ্য আপলোড (২৩ কলাম + একাধিক ছবি)</h3>
+                  <p class="text-[11px] text-slate-400">Google Sheet লিংক, Excel (.xlsx/.xls), CSV অথবা সরাসরি পেস্ট করে পণ্য ও ছবি ১, ছবি ২, ছবি ৩ আপলোড করুন</p>
                 </div>
                 <div class="flex flex-wrap gap-1.5 text-xs">
-                  <button type="button" onclick="window.downloadBulkProductSampleSheet()" class="btn-primary py-1.5 px-3 font-bold">📥 নমুনা সীট ডাউনলোড (Sample CSV)</button>
-                  <button type="button" onclick="window.exportAdminProductsCsv()" class="btn-secondary py-1.5 px-3 font-bold">📥 সকল পণ্যের সীট ডাউনলোড</button>
+                  <button type="button" onclick="window.downloadBulkProductSampleSheet()" class="btn-primary py-1.5 px-3 font-bold">📥 টেমপ্লেট ডাউনলোড (.CSV)</button>
+                  <button type="button" onclick="window.exportAdminProductsCsv()" class="btn-secondary py-1.5 px-3 font-bold">📥 সকল পণ্যের শিট ডাউনলোড</button>
                 </div>
               </div>
 
-              <!-- Step 1 & Step 2 Upload Card -->
+              <!-- Column Format Bar -->
+              <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-[10px] font-mono text-slate-600 dark:text-slate-300 leading-relaxed break-words">
+                <span class="font-sans font-bold text-slate-800 dark:text-white mr-1">কলাম ফরম্যাট:</span>
+                SKU | P_Name | Category | Sub_Category | Child_Category | Brand | Buying_price | Selling_Price | Stock | Original_Price | WholeSale_price | Min_order_Q | Images | Slug | Description | Specification | Others | Color | Size | WEIGHT_KG | WIDTH_CM | LENGTH_CM | HEIGHT_CM
+                <span class="block mt-1 font-sans text-[10px] text-emerald-700 dark:text-emerald-400 font-semibold">ছবি সাপোর্ট: Images কলাম অথবা আলাদা কলাম (ছবি ১, ছবি ২, ছবি ৩ ... / Image 1, Image 2, Image 3) — Direct, Google Drive, Dropbox, GitHub সহ যেকোনো লিংক।</span>
+              </div>
+
+              <!-- Google Sheet Link + File Upload Grid -->
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border space-y-2.5">
-                  <div class="font-black text-slate-800 dark:text-white">ধাপ ১: নমুনা সীট ডাউনলোড ও প্রস্তুত করুন</div>
-                  <p class="text-[11px] text-slate-500 leading-relaxed">
-                    ২৩-কলামের নমুনা সীট ডাউনলোড করে পণ্যের নাম ও ক্রয় মূল্য লিখুন। ক্যাটাগরি, ব্র্যান্ড বা বিক্রয় মূল্য খালি থাকলেও সীট আপলোড করার সাথে সাথে AI এবং টিয়ার ফর্মুলায় অটো হিসাব হয়ে যাবে!
-                  </p>
-                  <button type="button" onclick="window.downloadBulkProductSampleSheet()" class="btn-secondary py-2 px-4 font-bold w-full text-emerald-700 border-emerald-300">
-                    📄 ২৩-কলাম নমুনা সীট ডাউনলোড করুন
-                  </button>
+                <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2.5">
+                  <div class="font-black text-slate-800 dark:text-white">১) Google Sheet লিংক থেকে আপলোড</div>
+                  <p class="text-[11px] text-slate-500">পাবলিক বা Anyone with link (Viewer) Google Sheet লিংক পেস্ট করুন।</p>
+                  <div class="flex flex-col sm:flex-row gap-2">
+                    <input type="text" id="adm-bulk-gsheet-url" class="form-control text-xs flex-1 py-2 px-3 rounded-xl font-mono" placeholder="https://docs.google.com/spreadsheets/d/..." />
+                    <button type="button" id="btn-bulk-gsheet-load" onclick="window.handleBulkProductGoogleSheetLoad(this)" class="btn-primary py-2 px-4 font-bold whitespace-nowrap">🌐 লোড ও প্রিভিউ</button>
+                  </div>
                 </div>
 
-                <div class="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border-dashed border-emerald-400 dark:border-emerald-700 flex flex-col items-center justify-center text-center space-y-2.5">
-                  <div class="text-2xl">📤</div>
-                  <div class="font-black text-slate-900 dark:text-white">ধাপ ২: সীট আপলোড করেই পণ্য আপডেট করুন</div>
-                  <p class="text-[10px] text-slate-500">আপনার পূরণকৃত Excel (.xlsx), CSV বা PDF ফাইল সিলেক্ট করলেই সাথে সাথে বিস্তারিত তথ্য ও ছবির লিংকসহ পণ্য আপলোড হয়ে যাবে</p>
+                <div class="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-dashed border-emerald-400 dark:border-emerald-700 flex flex-col items-center justify-center text-center space-y-2.5">
+                  <div class="font-black text-slate-900 dark:text-white">২) Excel / CSV ফাইল আপলোড</div>
+                  <p class="text-[10px] text-slate-500">.xlsx, .xls, .csv, .tsv অথবা .txt ফাইল নির্বাচন করুন</p>
                   <label class="btn-primary py-2 px-5 font-bold cursor-pointer inline-block shadow">
-                    <span>📂 সীট / CSV / PDF আপলোড করুন (.XLSX / .CSV / .PDF)</span>
+                    <span>📂 ফাইল নির্বাচন করুন (.XLSX / .CSV)</span>
                     <input type="file" id="bulk-product-file-input" accept=".xlsx,.xls,.csv,.tsv,.txt,.pdf" class="hidden" onchange="window.handleBulkProductSheetUpload(this)" />
                   </label>
                 </div>
@@ -1198,11 +1203,14 @@ export function renderBulkToolsModule({ categories = [] }) {
               <!-- Uploaded Sheet Live Preview -->
               <div id="bulk-product-sheet-preview"></div>
 
-              <!-- Manual CSV Textarea Paste Option -->
+              <!-- Manual Pipe / Tab / CSV Paste Option -->
               <form onsubmit="window.handleBulkAddProducts(event)" class="space-y-3 text-xs pt-2 border-t">
-                <label class="block font-bold text-slate-600 dark:text-slate-300">অথবা সরাসরি টেক্সট বক্সে CSV সারি পেস্ট করে আপলোড করুন:</label>
-                <textarea id="adm-bulk-products-input" rows="5" class="form-control text-xs w-full p-3 rounded-xl border font-mono" placeholder="DC-10,স্মার্ট গ্যাজেট,Smartwatches,2450,1950,50,https://...&#10;DC-11,খাঁটি মধু ১ কেজি,Organic & Health,1200,950,30,https://..."></textarea>
-                <button type="submit" class="btn-primary py-2 px-5 font-bold">একসাথে বাল্ক আপলোড করুন →</button>
+                <label class="block font-bold text-slate-700 dark:text-slate-300">৩) অথবা সরাসরি টেক্সট বক্সে পেস্ট করুন (| পাইপ, Tab অথবা কমা):</label>
+                <textarea id="adm-bulk-products-input" rows="5" class="form-control text-xs w-full p-3 rounded-xl border font-mono" placeholder="SKU | P_Name | Category | Sub_Category | Child_Category | Brand | Buying_price | Selling_Price | Stock | Original_Price | WholeSale_price | Min_order_Q | Images | Slug | Description | Specification | Others | Color | Size | WEIGHT_KG | WIDTH_CM | LENGTH_CM | HEIGHT_CM"></textarea>
+                <div class="flex flex-wrap gap-2">
+                  <button type="button" onclick="window.handleBulkProductPastePreview()" class="btn-secondary py-2 px-4 font-bold">👁️ প্রিভিউ দেখুন</button>
+                  <button type="submit" class="btn-primary py-2 px-5 font-bold">একসাথে বাল্ক আপলোড করুন →</button>
+                </div>
               </form>
             </div>
           </div>
