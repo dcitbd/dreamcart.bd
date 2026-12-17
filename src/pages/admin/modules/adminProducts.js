@@ -1158,6 +1158,32 @@ export function renderCategoryBrandModule({ products = [], categories = [], bran
 
 export function renderBulkToolsModule({ categories = [] }) {
   return `
+          <style id="admin-bulk-preview-scroll-styles">
+            .dc-bulk-preview-host {
+              width: 100%;
+              max-width: 100%;
+              min-width: 0;
+              overflow: hidden;
+              box-sizing: border-box;
+            }
+            .dc-bulk-scroll-box {
+              width: 100%;
+              max-width: 100%;
+              max-height: 270px;
+              overflow-x: auto;
+              overflow-y: auto;
+              -webkit-overflow-scrolling: touch;
+              border-radius: 12px;
+              box-sizing: border-box;
+            }
+            #modal-universal-bulk-upload > div {
+              max-width: min(760px, calc(100vw - 24px)) !important;
+              max-height: calc(100vh - 32px) !important;
+              overflow-y: auto !important;
+              overflow-x: hidden !important;
+              box-sizing: border-box !important;
+            }
+          </style>
           <!-- 3. Bulk Product Upload Page (Google Sheet Link, Excel, CSV & Pipe Paste — 23 Columns + Multi-Image) -->
           <div id="page-prod-bulk-add" class="admin-page-view hidden space-y-4">
             <div class="dc-admin-card space-y-4 max-w-5xl">
@@ -1201,7 +1227,7 @@ export function renderBulkToolsModule({ categories = [] }) {
               </div>
 
               <!-- Uploaded Sheet Live Preview -->
-              <div id="bulk-product-sheet-preview"></div>
+              <div id="bulk-product-sheet-preview" class="dc-bulk-preview-host"></div>
 
               <!-- Manual Pipe / Tab / CSV Paste Option -->
               <form onsubmit="window.handleBulkAddProducts(event)" class="space-y-3 text-xs pt-2 border-t">
@@ -1231,33 +1257,30 @@ export function renderBulkToolsModule({ categories = [] }) {
 
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                 <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border space-y-2.5">
-                  <div class="font-black text-slate-800 dark:text-white">ধাপ ১: প্রাইজ নমুনা সীট ডাউনলোড করুন</div>
-                  <p class="text-[11px] text-slate-500 leading-relaxed">
-                    কলামসমূহ: <code>SKU, P_Name, Buying_price, Selling_Price, Original_Price, WholeSale_price, Min_order_Q, Stock</code>।
-                  </p>
+                  <div class="font-black text-slate-800 dark:text-white">১) Google Sheet লিংক থেকে প্রাইজ আপলোড</div>
+                  <p class="text-[10px] text-slate-500"><code>SKU | P_Name | Buying_price | Selling_Price | Original_Price | WholeSale_price | Min_order_Q | Stock</code></p>
+                  <div class="flex flex-col sm:flex-row gap-2">
+                    <input type="text" id="adm-bulk-price-gsheet-url" class="form-control text-xs flex-1 py-2 px-3 rounded-xl font-mono" placeholder="https://docs.google.com/spreadsheets/d/..." />
+                    <button type="button" onclick="window.handleBulkPriceGoogleSheetLoad && window.handleBulkPriceGoogleSheetLoad(this)" class="btn-primary py-2 px-3 font-bold whitespace-nowrap">🌐 লোড</button>
+                  </div>
                   <label class="flex items-center gap-2 font-bold text-emerald-700 dark:text-emerald-400 cursor-pointer pt-1">
                     <input type="checkbox" id="bulk-price-auto-tier-cb" checked class="w-4 h-4 rounded accent-emerald-600" />
-                    <span>Buying_price থেকে টিয়ার ফর্মুলায় অটো Selling/Original/Wholesale হিসাব করুন</span>
+                    <span>Buying_price থেকে টিয়ার ফর্মুলায় অটো হিসাব করুন</span>
                   </label>
-                  <div class="flex gap-2 pt-1">
-                    <button type="button" onclick="window.downloadBulkPriceSampleSheet(false)" class="btn-secondary py-2 px-3 font-bold flex-1">📄 নমুনা সীট</button>
-                    <button type="button" onclick="window.downloadBulkPriceSampleSheet(true)" class="btn-secondary py-2 px-3 font-bold flex-1 text-emerald-700 border-emerald-300">📊 সকল পণ্যের সীট</button>
-                  </div>
                 </div>
 
-                <div class="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border-dashed border-emerald-400 dark:border-emerald-700 flex flex-col items-center justify-center text-center space-y-2.5">
-                  <div class="text-2xl">🏷️</div>
-                  <div class="font-black text-slate-900 dark:text-white">ধাপ ২: সীট আপলোড করেই প্রাইজ আপডেট করুন</div>
-                  <p class="text-[10px] text-slate-500">প্রাইজ সীট (.CSV) আপলোড করার সাথে সাথে স্বয়ংক্রিয়ভাবে প্রাইজ আপডেট হয়ে যাবে</p>
+                <div class="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-dashed border-emerald-400 dark:border-emerald-700 flex flex-col items-center justify-center text-center space-y-2.5">
+                  <div class="font-black text-slate-900 dark:text-white">২) Excel / CSV ফাইল আপলোড</div>
+                  <p class="text-[10px] text-slate-500">.xlsx, .xls, .csv, .tsv ফাইল নির্বাচন করুন</p>
                   <label class="btn-primary py-2 px-5 font-bold cursor-pointer inline-block shadow">
-                    <span>📤 প্রাইজ সীট আপলোড করুন (.XLSX / .CSV / .PDF)</span>
+                    <span>📤 ফাইল আপলোড (.XLSX / .CSV)</span>
                     <input type="file" id="bulk-price-file-input" accept=".xlsx,.xls,.csv,.tsv,.txt,.pdf" class="hidden" onchange="window.handleBulkPriceSheetUpload(this)" />
                   </label>
                 </div>
               </div>
 
               <!-- Live Preview of Uploaded Price Sheet -->
-              <div id="bulk-price-sheet-preview"></div>
+              <div id="bulk-price-sheet-preview" class="dc-bulk-preview-host"></div>
 
               <!-- Secondary Category Percentage Tool (Preserved) -->
               <form onsubmit="window.handleBulkPriceUpdate(event)" class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border space-y-3 text-xs">
@@ -1305,29 +1328,26 @@ export function renderBulkToolsModule({ categories = [] }) {
 
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                 <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border space-y-2.5">
-                  <div class="font-black text-slate-800 dark:text-white">ধাপ ১: ইমেজ নমুনা সীট ডাউনলোড করুন</div>
-                  <p class="text-[11px] text-slate-500 leading-relaxed">
-                    কলামসমূহ: <code>SKU, P_Name, Images</code>। প্রতিটি পণ্যের বিপরীতে এক বা একাধিক ছবির লিঙ্ক বসিয়ে সেভ করুন।
-                  </p>
-                  <div class="flex gap-2 pt-1">
-                    <button type="button" onclick="window.downloadBulkImageSampleSheet(false)" class="btn-secondary py-2 px-3 font-bold flex-1">📄 নমুনা ইমেজ সীট</button>
-                    <button type="button" onclick="window.downloadBulkImageSampleSheet(true)" class="btn-secondary py-2 px-3 font-bold flex-1 text-emerald-700 border-emerald-300">🖼️ সকল পণ্যের ইমেজ সীট</button>
+                  <div class="font-black text-slate-800 dark:text-white">১) Google Sheet লিংক থেকে ইমেজ আপলোড</div>
+                  <p class="text-[10px] text-slate-500"><code>SKU | P_Name | Images</code> অথবা <code>ছবি ১ | ছবি ২ | ছবি ৩</code> — Direct, Drive, Dropbox, GitHub লিংক।</p>
+                  <div class="flex flex-col sm:flex-row gap-2">
+                    <input type="text" id="adm-bulk-image-gsheet-url" class="form-control text-xs flex-1 py-2 px-3 rounded-xl font-mono" placeholder="https://docs.google.com/spreadsheets/d/..." />
+                    <button type="button" onclick="window.handleBulkImageGoogleSheetLoad && window.handleBulkImageGoogleSheetLoad(this)" class="btn-primary py-2 px-3 font-bold whitespace-nowrap">🌐 লোড</button>
                   </div>
                 </div>
 
-                <div class="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border-dashed border-emerald-400 dark:border-emerald-700 flex flex-col items-center justify-center text-center space-y-2.5">
-                  <div class="text-2xl">🖼️</div>
-                  <div class="font-black text-slate-900 dark:text-white">ধাপ ২: সীট আপলোড করেই ছবি আপডেট করুন</div>
-                  <p class="text-[10px] text-slate-500">ইমেজ সীট (.CSV) আপলোড করলেই প্রিভিউসহ সকল পণ্যের ছবি আপডেট হয়ে যাবে</p>
+                <div class="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-dashed border-emerald-400 dark:border-emerald-700 flex flex-col items-center justify-center text-center space-y-2.5">
+                  <div class="font-black text-slate-900 dark:text-white">২) Excel / CSV ফাইল আপলোড</div>
+                  <p class="text-[10px] text-slate-500">.xlsx, .xls, .csv, .tsv ফাইল নির্বাচন করুন</p>
                   <label class="btn-primary py-2 px-5 font-bold cursor-pointer inline-block shadow">
-                    <span>📤 ইমেজ সীট আপলোড করুন (.XLSX / .CSV / .PDF)</span>
+                    <span>📤 ফাইল আপলোড (.XLSX / .CSV)</span>
                     <input type="file" id="bulk-image-file-input" accept=".xlsx,.xls,.csv,.tsv,.txt,.pdf" class="hidden" onchange="window.handleBulkImageSheetUpload(this)" />
                   </label>
                 </div>
               </div>
 
               <!-- Live Preview of Uploaded Image Sheet -->
-              <div id="bulk-image-sheet-preview"></div>
+              <div id="bulk-image-sheet-preview" class="dc-bulk-preview-host"></div>
 
               <!-- Secondary Category Image Replacement Tool (Preserved) -->
               <form onsubmit="window.handleBulkImageUpdate(event)" class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border space-y-3 text-xs">
