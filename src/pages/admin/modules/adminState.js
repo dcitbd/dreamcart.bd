@@ -3656,37 +3656,70 @@ window.openBulkSelectedProductsModal = function(mode) {
 
   window.__parsedBulkProductRows = [];
 
-  window.parseRowTo23ColProduct = function(r, idx) {
-    const sku = (r[0] || '').trim() || `DCBD-BLK-${Date.now().toString().slice(-4)}-${idx + 1}`;
-    const name = (r[1] || '').trim() || 'বাল্ক পণ্য';
-    const ai = window.analyzeProductNameAI(name, sku);
-
-    // Detect if simplified 7-col row (SKU, Name, Cat, SellPrice, WholesalePrice, Stock, Image) vs 23-col row
-    const isShortFormat = r.length <= 8 && !isNaN(Number(r[3])) && (r[6] || '').startsWith('http');
-    if (isShortFormat) {
-      const sp = Number(r[3]) || 990;
-      const bp = Math.round(sp * 0.7);
-      const calc = window.calculateAllPricesFromBuying(bp, sp);
-      const img = (r[6] || '').trim() || '/public/icon/logo.png';
-      return {
-        product_id: sku, sku, name, p_name: name,
-        category: (r[2] || '').trim() || ai.category,
-        sub_category: ai.sub_category,
-        child_category: ai.child_category,
-        brand: ai.brand,
-        buying_price: bp,
-        selling_price: sp,
-        stock: Number(r[5] ?? 30),
-        original_price: calc.original_price,
-        wholesale_price: Number(r[4]) || calc.wholesale_price,
-        min_order_q: calc.min_order_q,
-        images: [img], thumbnail: img,
-        slug: ai.slug, description: '', specification: '', others: '',
-        color: 'Standard', size: 'Free Size',
-        weight_kg: ai.weight_kg, width_cm: ai.width_cm, length_cm: ai.length_cm, height_cm: ai.height_cm,
-        status: 'সক্রিয়', is_active: true
-      };
+  window.extractAllBulkImages = function(rawValues) {
+    const out = [];
+    const seen = new Set();
+    const list = Array.isArray(rawValues) ? rawValues : [rawValues];
+    for (const raw of list) {
+      if (!raw) continue;
+      const str = String(raw).trim();
+      if (!str) continue;
+      // Split multiple image links separated by comma, semicolon, pipe, or newline
+      const parts = str.startsWith('data:image/')
+        ? [str]
+        : str.split(/[\r\n,;|]+/).map(s => s.trim()).filter(Boolean);
+      for (const p of parts) {
+        const normalized = window.normalizeAdminImageUrl ? window.normalizeAdminImageUrl(p) : p;
+        if (normalized && !seen.has(normalized)) {
+          seen.add(normalized);
+          out.push(normalized);
+        }
+      }
     }
+    return out;
+  };
+
+  window.buildBulkHeaderMap = function(headerRow) {
+    const map = {};
+    const imgCols = [];
+    if (!Array.isArray(headerRow)) return { map, imgCols };
+    headerRow.forEach((cell, idx) => {
+      const raw = String(cell || '').trim();
+      const lower = raw.toLowerCase();
+      const clean = lower.replace(/[^a-z0-9_\u0980-\u09ff]+/g, '_').replace(/^_|_$/g, '');
+      if (clean && !(clean in map)) map[clean] = idx;
+      if (lower && !(lower in map)) map[lower] = idx;
+      // Detect extra image columns: ছবি ১, ছবি ২, ছবি ৩, ছবি1, image 1, image_2, img3, photo 1, etc.
+      if (/^(ছবি|ইমেজ|image|img|photo|picture|pic|gallery|images)(?:[\s_-]*[0-9০-৯]+)?$/i.test(raw) ||
+          /^(ছবি|ইমেজ)/.test(raw) ||
+          /(?:^|_)(image|img|photo|pic|gallery)s?(?:_?[0-9]+)?$/.test(clean)) {
+        if (!imgCols.includes(idx)) imgCols.push(idx);
+      }
+    });
+    return { map, imgCols };
+  };
+
+  window.parseRowTo23ColProduct = function(r, idx, headerMeta = null) {
+    const hMap = (headerMeta && headerMeta.map) || {};
+    const extraImgCols = (headerMeta && Array.isArray(headerMeta.imgCols)) ? headerMeta.imgCols : [];
+    const hasHeaderMap = Object.keys(hMap).length > 0;
+
+    const getCell = (aliases, fallbackIdx) => {
+      if (hasHeaderMap) {
+        for (const a of aliases) {
+          if (Object.prototype.hasOwnProperty.call(hMap, a)) {
+            const ci = hMap[a];
+            if (r[ci] !== undefined && r[ci] !== null && String(r[ci]).trim() !== '') {
+              return String(r[ci]).trim();
+            }
+          }
+        }
+      }
+      if (fallbackIdx !== undefined && fallbackIdx >= 0 && r[fallbackIdx] !== undefined && r[fallbackIdx] !== null) {
+        return String(r[fallbackIdx]).trim();
+      }
+      return '';
+    };
 
     const numFrom = (v, fb = 0) => {
       if (v === undefined || v === null || v === '') return fb;
@@ -3695,15 +3728,38 @@ window.openBulkSelectedProductsModal = function(mode) {
       const n = parseFloat(cleaned);
       return isNaN(n) ? fb : n;
     };
-    const bp = numFrom(r[6], 0);
-    const rawSp = numFrom(r[7], 0);
-    const calc = window.calculateAllPricesFromBuying(bp, rawSp > 0 ? rawSp : null);
-    const sp = rawSp > 0 ? rawSp : (calc.selling_price || 990);
-    const stock = r[8] !== undefined && r[8] !== '' ? Math.max(0, Math.round(numFrom(r[8], 30))) : 30;
-    const op = numFrom(r[9], 0) || calc.original_price;
-    const wp = numFrom(r[10], 0) || calc.wholesale_price;
-    const minQ = Math.max(1, Math.round(numFrom(r[11], 0))) || (sp <= 200 ? 10 : 5);
-    const rawImgs = parseImageUrlsList(r[12] || '');
+
+    const sku = getCell(['sku', 'product_id', 'id', 'code'], 0) || `DCBD-BLK-${Date.now().toString().slice(-4)}-${idx + 1}`;
+    const name = getCell(['p_name', 'name', 'product_name', 'title'], 1) || 'পণ্য';
+    const ai = window.analyzeProductNameAI ? window.analyzeProductNameAI(name, sku) : { category: 'General', sub_category: '', child_category: '', brand: '', slug: sku.toLowerCase(), weight_kg: 0.25, width_cm: 10, length_cm: 12, height_cm: 6 };
+
+    const bp = numFrom(getCell(['buying_price', 'buy_price', 'cost', 'cost_price'], 6), 0);
+    const rawSp = numFrom(getCell(['selling_price', 'sell_price', 'price', 'sale_price'], 7), 0);
+    const calc = window.calculateAllPricesFromBuying ? window.calculateAllPricesFromBuying(bp, rawSp > 0 ? rawSp : null) : { selling_price: rawSp || 0, original_price: rawSp || 0, wholesale_price: bp || 0, min_order_q: 1 };
+    const sp = rawSp > 0 ? rawSp : (calc.selling_price || 0);
+    const stockRaw = getCell(['stock', 'qty', 'quantity'], 8);
+    const stock = stockRaw !== '' ? Math.max(0, Math.round(numFrom(stockRaw, 0))) : 0;
+    const op = numFrom(getCell(['original_price', 'regular_price', 'mrp'], 9), 0) || calc.original_price;
+    const wp = numFrom(getCell(['wholesale_price', 'ws_price'], 10), 0) || calc.wholesale_price;
+    const minQ = Math.max(1, Math.round(numFrom(getCell(['min_order_q', 'min_order_qty', 'moq'], 11), 0))) || (sp <= 200 ? 10 : 5);
+
+    // Collect ALL images from Images column AND ছবি ১, ছবি ২, ছবি ৩ ... / Image 1, Image 2, ...
+    const rawImageSources = [];
+    const primaryImagesVal = getCell(['images', 'image', 'image_url', 'img', 'thumbnail'], 12);
+    if (primaryImagesVal) rawImageSources.push(primaryImagesVal);
+    if (extraImgCols.length > 0) {
+      extraImgCols.forEach(ci => {
+        if (r[ci] !== undefined && r[ci] !== null && String(r[ci]).trim() !== '') {
+          rawImageSources.push(String(r[ci]).trim());
+        }
+      });
+    } else if (!hasHeaderMap && r.length > 23) {
+      // Any trailing columns beyond col 22 treated as extra images
+      for (let ci = 23; ci < r.length; ci++) {
+        if (r[ci] && String(r[ci]).trim()) rawImageSources.push(String(r[ci]).trim());
+      }
+    }
+    const rawImgs = window.extractAllBulkImages(rawImageSources);
     const defaultImg = '/public/icon/logo.png';
     const images = rawImgs.length > 0 ? rawImgs : [defaultImg];
 
@@ -3712,83 +3768,150 @@ window.openBulkSelectedProductsModal = function(mode) {
       sku,
       name,
       p_name: name,
-      category: (r[2] || '').trim() || ai.category,
-      sub_category: (r[3] || '').trim() || ai.sub_category,
-      child_category: (r[4] || '').trim() || ai.child_category,
-      brand: (r[5] || '').trim() || ai.brand,
+      category: getCell(['category', 'cat'], 2) || ai.category,
+      sub_category: getCell(['sub_category', 'subcategory', 'sub_cat'], 3) || ai.sub_category,
+      child_category: getCell(['child_category', 'chail_category', 'child_cat'], 4) || ai.child_category,
+      brand: getCell(['brand', 'brand_name'], 5) || ai.brand,
       buying_price: bp,
       selling_price: sp,
       stock,
       original_price: op,
       wholesale_price: wp,
-      reseller_price: Math.round(sp * 0.90),
+      reseller_price: sp > 0 ? Math.round(sp * 0.90) : 0,
       min_order_q: minQ,
       min_order_qty: minQ,
       images,
       thumbnail: images[0],
-      slug: (r[13] || '').trim() || ai.slug,
-      description: (r[14] || '').trim(),
-      specification: (r[15] || '').trim(),
-      others: (r[16] || '').trim(),
-      color: (r[17] || '').trim() || 'Standard',
-      size: (r[18] || '').trim() || 'Free Size',
-      weight_kg: numFrom(r[19], ai.weight_kg || 0.25) || 0.25,
-      width_cm: numFrom(r[20], ai.width_cm || 10) || 10,
-      length_cm: numFrom(r[21], ai.length_cm || 12) || 12,
-      height_cm: numFrom(r[22], ai.height_cm || 6) || 6,
+      slug: getCell(['slug', 'url_slug'], 13) || ai.slug,
+      description: getCell(['description', 'desc', 'details'], 14),
+      specification: getCell(['specification', 'specs', 'spec'], 15),
+      others: getCell(['others', 'other', 'note'], 16),
+      color: getCell(['color', 'colour', 'colors'], 17) || 'Standard',
+      size: getCell(['size', 'sizes'], 18) || 'Free Size',
+      weight_kg: numFrom(getCell(['weight_kg', 'weight'], 19), ai.weight_kg || 0.25) || 0.25,
+      width_cm: numFrom(getCell(['width_cm', 'width'], 20), ai.width_cm || 10) || 10,
+      length_cm: numFrom(getCell(['length_cm', 'length'], 21), ai.length_cm || 12) || 12,
+      height_cm: numFrom(getCell(['height_cm', 'height'], 22), ai.height_cm || 6) || 6,
       status: 'সক্রিয়',
       is_active: true
     };
   };
 
+  window.renderBulkProductPreviewFromRows = function(rows, sourceLabel = '') {
+    if (!Array.isArray(rows) || rows.length === 0) {
+      if (toast && toast.show) toast.show({ type: 'error', title: 'ডাটা পাওয়া যায়নি', message: 'ফাইল বা লিংক থেকে কোনো বৈধ সারি পাওয়া যায়নি।' });
+      return [];
+    }
+
+    const firstRow = rows[0] || [];
+    const firstRowStr = firstRow.join(' ').toLowerCase();
+    const hasHeader = firstRowStr.includes('sku') || firstRowStr.includes('p_name') || firstRowStr.includes('selling_price') || firstRowStr.includes('buying_price') || firstRowStr.includes('category') || firstRowStr.includes('ছবি');
+    const headerMeta = hasHeader ? window.buildBulkHeaderMap(firstRow) : { map: {}, imgCols: [] };
+    const dataRows = hasHeader ? rows.slice(1) : rows;
+
+    const parsed = dataRows
+      .filter(r => Array.isArray(r) && r.some(c => String(c || '').trim() !== '') && (String(r[0] || '').trim() || String(r[1] || '').trim()))
+      .map((r, idx) => window.parseRowTo23ColProduct(r, idx, headerMeta));
+
+    window.__parsedBulkProductRows = parsed;
+
+    const previewEl = document.getElementById('bulk-product-sheet-preview');
+    if (previewEl) {
+      previewEl.innerHTML = `
+        <div class="p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="font-bold text-emerald-700 dark:text-emerald-300">✅ ${sourceLabel ? sourceLabel + ' থেকে ' : ''}${parsed.length} টি পণ্য (২৩ কলাম + সব ছবিসহ) প্রস্তুত!</span>
+            <button type="button" id="btn-apply-bulk-products-save" onclick="window.applyUploadedBulkProductSheet(this)" class="btn-primary py-1.5 px-4 text-xs font-bold">💾 সংরক্ষণ ও লাইভ করুন →</button>
+          </div>
+          <div class="max-h-64 overflow-auto border rounded-xl bg-white dark:bg-slate-900">
+            <table class="w-full text-left text-[11px] min-w-[780px]">
+              <thead class="bg-slate-100 dark:bg-slate-800 text-[10px] uppercase">
+                <tr>
+                  <th class="p-2">ছবি</th>
+                  <th class="p-2">SKU</th>
+                  <th class="p-2">P_Name</th>
+                  <th class="p-2">Category › Sub › Child</th>
+                  <th class="p-2">Brand</th>
+                  <th class="p-2">Buy / Sell / WS</th>
+                  <th class="p-2">Stock</th>
+                  <th class="p-2">Color / Size</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y">
+                ${parsed.slice(0, 40).map(item => `
+                  <tr>
+                    <td class="p-2 whitespace-nowrap">
+                      <div class="flex items-center gap-1">
+                        <img src="${item.thumbnail}" referrerpolicy="no-referrer" alt="" class="w-9 h-9 rounded-lg object-cover bg-slate-200 dark:bg-slate-700" onerror="this.src='/public/icon/logo.png';" />
+                        <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900 text-emerald-700 dark:text-emerald-300">${item.images.length} টি</span>
+                      </div>
+                    </td>
+                    <td class="p-2 font-mono font-bold whitespace-nowrap">${item.sku}</td>
+                    <td class="p-2 truncate max-w-[170px] font-bold">${item.name}</td>
+                    <td class="p-2 text-[10px]">${item.category}${item.sub_category ? ' › ' + item.sub_category : ''}${item.child_category ? ' › ' + item.child_category : ''}</td>
+                    <td class="p-2">${item.brand || '-'}</td>
+                    <td class="p-2 font-mono whitespace-nowrap">৳${item.buying_price} / <b class="text-emerald-600">৳${item.selling_price}</b> / ৳${item.wholesale_price}</td>
+                    <td class="p-2 font-mono">${item.stock}</td>
+                    <td class="p-2 text-[10px]">${item.color} / ${item.size}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+    return parsed;
+  };
+
+  window.handleBulkProductGoogleSheetLoad = async function(btnEl) {
+    const rawUrl = document.getElementById('adm-bulk-gsheet-url')?.value.trim() || '';
+    if (!rawUrl) {
+      if (toast && toast.show) toast.show({ type: 'warning', title: 'লিংক দিন', message: 'অনুগ্রহ করে Google Sheet লিংক পেস্ট করুন।' });
+      return;
+    }
+    const idMatch = rawUrl.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/i);
+    if (!idMatch || !idMatch[1]) {
+      if (toast && toast.show) toast.show({ type: 'error', title: 'ভুল লিংক', message: 'সঠিক Google Sheet লিংক দিন।' });
+      return;
+    }
+    const sheetId = idMatch[1];
+    const gidMatch = rawUrl.match(/[#?&]gid=([0-9]+)/i);
+    const gid = gidMatch ? gidMatch[1] : '0';
+    const csvUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${gid}`;
+
+    if (btnEl) { btnEl.disabled = true; btnEl.textContent = '⏳ লোড হচ্ছে...'; }
+    try {
+      const resp = await fetch(csvUrl, { cache: 'no-store' });
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const csvText = await resp.text();
+      const rows = window.parseCsvLinesToRows(csvText);
+      const parsed = window.renderBulkProductPreviewFromRows(rows, 'Google Sheet');
+      if (parsed.length > 0 && toast && toast.show) {
+        toast.show({ type: 'success', title: 'Google Sheet লোড সম্পন্ন', message: `${parsed.length} টি পণ্য প্রিভিউতে প্রস্তুত!` });
+      }
+    } catch (err) {
+      if (toast && toast.show) {
+        toast.show({ type: 'error', title: 'Google Sheet লোড ব্যর্থ', message: 'শিটটি "Anyone with the link can view" করে আবার চেষ্টা করুন অথবা .xlsx/.csv ডাউনলোড করে আপলোড করুন।' });
+      }
+    } finally {
+      if (btnEl) { btnEl.disabled = false; btnEl.textContent = '🌐 লোড ও প্রিভিউ'; }
+    }
+  };
+
+  window.handleBulkProductPastePreview = function() {
+    const rawData = document.getElementById('adm-bulk-products-input')?.value || '';
+    if (!rawData.trim()) return;
+    const rows = window.parseCsvLinesToRows(rawData);
+    window.renderBulkProductPreviewFromRows(rows, 'পেস্টকৃত ডাটা');
+  };
+
   window.handleBulkProductSheetUpload = async function(fileInput) {
     const file = fileInput?.files?.[0];
     if (!file) return;
-    if (toast && toast.show) toast.show({ type: 'info', title: 'ফাইল প্রসেসিং...', message: `${file.name} থেকে পণ্যের তথ্য ও ছবির লিংক পড়া হচ্ছে...` });
+    if (toast && toast.show) toast.show({ type: 'info', title: 'ফাইল প্রসেসিং...', message: `${file.name} থেকে পণ্যের তথ্য ও ছবির লিংক পড়া হচ্ছে...` });
     const rows = await window.parseAnyBulkUploadFile(file);
-    if (true) {
-      if (rows.length === 0) return;
-
-      const firstRowStr = rows[0].join(' ').toLowerCase();
-      const hasHeader = firstRowStr.includes('sku') || firstRowStr.includes('p_name') || firstRowStr.includes('category');
-      const dataRows = hasHeader ? rows.slice(1) : rows;
-
-      const parsed = dataRows.filter(r => r.length >= 2 && (r[0] || r[1])).map((r, idx) => window.parseRowTo23ColProduct(r, idx));
-      window.__parsedBulkProductRows = parsed;
-
-      const previewEl = document.getElementById('bulk-product-sheet-preview');
-      if (previewEl) {
-        previewEl.innerHTML = `
-          <div class="p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-2">
-            <div class="flex items-center justify-between">
-              <span class="font-bold text-emerald-700 dark:text-emerald-300">✅ সীট থেকে ${parsed.length} টি পণ্য (২৩ কলাম AI ও প্রাইসিংসহ) প্রস্তুত!</span>
-              <button type="button" id="btn-apply-bulk-products-save" onclick="window.applyUploadedBulkProductSheet(this)" class="btn-primary py-1.5 px-4 text-xs font-bold">পণ্যসমূহ সংরক্ষণ করুন →</button>
-            </div>
-            <div class="max-h-52 overflow-y-auto border rounded-xl bg-white dark:bg-slate-900">
-              <table class="w-full text-left text-[11px]">
-                <thead class="bg-slate-100 dark:bg-slate-800 text-[10px] uppercase">
-                  <tr><th class="p-2">SKU</th><th class="p-2">P_Name</th><th class="p-2">Category › Sub › Child</th><th class="p-2">Brand</th><th class="p-2">Buy/Sell/WS</th><th class="p-2">Stock</th></tr>
-                </thead>
-                <tbody class="divide-y">
-                  ${parsed.slice(0, 30).map(item => `
-                    <tr>
-                      <td class="p-2 font-mono font-bold">${item.sku}</td>
-                      <td class="p-2 truncate max-w-[160px] font-bold">${item.name}</td>
-                      <td class="p-2 text-[10px]">${item.category} › ${item.sub_category} › ${item.child_category}</td>
-                      <td class="p-2">${item.brand}</td>
-                      <td class="p-2 font-mono">৳${item.buying_price} / <b class="text-emerald-600">৳${item.selling_price}</b> / ৳${item.wholesale_price}</td>
-                      <td class="p-2 font-mono">${item.stock}</td>
-                    </tr>
-                  `).join('')}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        `;
-      }
-      // Immediately apply upon upload ("সীট আপলোড করেই পণ্য আপডেট করবে")
-      await window.applyUploadedBulkProductSheet(document.getElementById('btn-apply-bulk-products-save'));
-    }
+    window.renderBulkProductPreviewFromRows(rows, file.name);
     if (fileInput) fileInput.value = '';
   };
 
@@ -3858,9 +3981,11 @@ window.openBulkSelectedProductsModal = function(mode) {
     const rawData = document.getElementById('adm-bulk-products-input')?.value || '';
     if (!rawData.trim()) return;
     const rows = window.parseCsvLinesToRows(rawData);
-    window.__parsedBulkProductRows = rows.filter(r => r.length >= 2).map((r, i) => window.parseRowTo23ColProduct(r, i));
-    window.applyUploadedBulkProductSheet();
-    setTimeout(() => window.switchAdminPage('page-prod-all', 'group-products'), 700);
+    const parsed = window.renderBulkProductPreviewFromRows(rows, 'পেস্টকৃত ডাটা');
+    if (parsed.length > 0) {
+      window.applyUploadedBulkProductSheet();
+      setTimeout(() => window.switchAdminPage('page-prod-all', 'group-products'), 700);
+    }
   };
 
   window.handleBulkPriceUpdate = async function(e) {
