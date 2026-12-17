@@ -639,7 +639,7 @@ export function renderCheckoutPage() {
           <div class="flex flex-wrap items-center gap-2.5">
             <span class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-white/90 dark:bg-slate-900/90 border border-emerald-200 dark:border-emerald-800/70 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 shadow-xs">
               <span class="co-live-dot"></span>
-              <span>এডমিন প্যানেল লাইভ সিঙ্কড</span>
+              <span>লাইভ সিঙ্কড</span>
             </span>
             <button
               type="button"
