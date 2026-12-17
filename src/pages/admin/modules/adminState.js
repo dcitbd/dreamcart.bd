@@ -4128,19 +4128,46 @@ window.openBulkSelectedProductsModal = function(mode) {
       }
     });
 
-    if (apiClient && typeof apiClient.saveLocal === 'function') {
-      apiClient.saveLocal('dcbd_sheet_products', prods);
-    } else {
-      try { localStorage.setItem('dcbd_sheet_products', JSON.stringify(prods)); } catch (e) {}
-    }
     if (apiClient) {
       apiClient.sheetProducts = prods;
     }
     if (window.__adminState) window.__adminState.products = prods;
 
+    // Quota-safe local cache write (prevents QuotaExceededError when products exceed 5MB / 900+ rows)
     try {
-      await apiClient.request('products/bulk_upsert', { items: parsed, _force: Date.now() });
-    } catch (err) {}
+      if (apiClient && typeof apiClient.saveLocal === 'function') {
+        apiClient.saveLocal('dcbd_sheet_products', prods);
+      } else {
+        localStorage.setItem('dcbd_sheet_products', JSON.stringify(prods));
+      }
+    } catch (quotaErr) {
+      try {
+        // Fallback: cache lighter copy without long descriptions
+        const lite = prods.slice(0, 600).map(p => ({ ...p, description: '', specification: '' }));
+        localStorage.setItem('dcbd_sheet_products', JSON.stringify(lite));
+      } catch (e2) {}
+    }
+
+    // Chunked sequential server upload (100 items per batch — handles 900+, 2000+, 5000+ products reliably)
+    const CHUNK_SIZE = 100;
+    let uploadedCount = 0;
+    for (let i = 0; i < parsed.length; i += CHUNK_SIZE) {
+      const chunk = parsed.slice(i, i + CHUNK_SIZE);
+      if (saveBtn) {
+        saveBtn.innerHTML = `⏳ আপলোড হচ্ছে... ${Math.min(i + chunk.length, parsed.length)} / ${parsed.length} টি`;
+      }
+      try {
+        await apiClient.request('products/bulk_upsert', { items: chunk, _force: Date.now() });
+        uploadedCount += chunk.length;
+      } catch (err) {
+        // Retry chunk once after brief pause
+        try {
+          await new Promise(res => setTimeout(res, 350));
+          await apiClient.request('products/bulk_upsert', { items: chunk, _force: Date.now() });
+          uploadedCount += chunk.length;
+        } catch (err2) {}
+      }
+    }
 
     window.renderAdminProductsTable && window.renderAdminProductsTable();
     if (typeof refreshDashboardKpiDOMInPlace === 'function') refreshDashboardKpiDOMInPlace();
@@ -4758,12 +4785,12 @@ window.openBulkSelectedProductsModal = function(mode) {
         <table class="w-full text-left border-collapse min-w-[780px]">
           <thead class="bg-slate-100 dark:bg-slate-800 text-[10px] uppercase tracking-wider text-slate-600 dark:text-slate-300">
             <tr>
-              <th class="p-2.5">Banner_ID</th>
               <th class="p-2.5">Title &amp; Image</th>
-              <th class="p-2.5">Link</th>
-              <th class="p-2.5 text-center">Sort_Order</th>
+              <th class="p-2.5">Subtitle</th>
+              <th class="p-2.5">Target_URL</th>
+              <th class="p-2.5">CTA_Text</th>
+              <th class="p-2.5 text-center">Slide_Position</th>
               <th class="p-2.5 text-center">Status</th>
-              <th class="p-2.5">Created_At</th>
               <th class="p-2.5 text-right">Actions</th>
             </tr>
           </thead>
@@ -4779,7 +4806,6 @@ window.openBulkSelectedProductsModal = function(mode) {
               const createdAt = bn.created_at || '-';
               return `
                 <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition">
-                  <td class="p-2.5 font-mono font-bold text-[11px] whitespace-nowrap">${rawId}</td>
                   <td class="p-2.5">
                     <div class="flex items-center gap-2.5 min-w-[180px]">
                       <img src="${imgUrl}" referrerpolicy="no-referrer" alt="${bn.title || ''}" class="w-16 h-10 rounded-lg object-cover bg-slate-200 dark:bg-slate-700 flex-shrink-0" onerror="this.src='/public/icon/logo.png';" />
@@ -4789,16 +4815,17 @@ window.openBulkSelectedProductsModal = function(mode) {
                       </div>
                     </div>
                   </td>
-                  <td class="p-2.5 font-mono text-[11px] max-w-[140px] truncate">
+                  <td class="p-2.5 text-[11px] text-slate-600 dark:text-slate-300 max-w-[160px] truncate">${bn.subtitle || '-'}</td>
+                  <td class="p-2.5 font-mono text-[11px] max-w-[130px] truncate">
                     <a href="${linkUrl}" target="_blank" class="text-emerald-600 hover:underline">${linkUrl}</a>
                   </td>
+                  <td class="p-2.5 text-[11px] font-bold whitespace-nowrap">${bn.cta_text || bn.button_text || '-'}</td>
                   <td class="p-2.5 text-center font-mono font-bold">#${pos}</td>
                   <td class="p-2.5 text-center whitespace-nowrap">
                     <button type="button" onclick="window.toggleAdminBannerStatus('${safeId}')" class="badge ${isAct ? 'badge-success' : 'badge-warning'} text-[10px] cursor-pointer">
                       ${isAct ? 'Active' : 'Inactive'}
                     </button>
                   </td>
-                  <td class="p-2.5 font-mono text-[10px] text-slate-500 whitespace-nowrap">${createdAt}</td>
                   <td class="p-2.5 text-right whitespace-nowrap">
                     <div class="inline-flex items-center gap-1">
                       <button type="button" onclick="window.moveAdminBannerSlide('${safeId}', -1)" class="btn-secondary py-1 px-1.5 text-[10px]" title="উপরে">↑</button>
@@ -4900,39 +4927,38 @@ window.openBulkSelectedProductsModal = function(mode) {
     const modal = document.getElementById('modal-add-banner');
     const titleEl = document.getElementById('modal-banner-header-title');
     const editInp = document.getElementById('adm-edit-banner-id');
-    const idInp = document.getElementById('adm-new-banner-id');
     const tInp = document.getElementById('adm-new-banner-title');
+    const sInp = document.getElementById('adm-new-banner-subtitle');
     const imgInp = document.getElementById('adm-new-banner-image');
     const linkInp = document.getElementById('adm-new-banner-link');
+    const ctaInp = document.getElementById('adm-new-banner-cta');
     const posInp = document.getElementById('adm-new-banner-pos');
     const stInp = document.getElementById('adm-new-banner-status');
-    const createdInp = document.getElementById('adm-new-banner-created-at');
 
     const banners = window.getAdminBannersList();
     const existing = bannerId ? banners.find(b => b.banner_id === bannerId) : null;
-    const nowStr = new Date().toISOString().slice(0, 19).replace('T', ' ');
 
     if (existing) {
       if (titleEl) titleEl.textContent = `✏️ ব্যানার এডিট (${existing.banner_id})`;
       if (editInp) editInp.value = existing.banner_id;
-      if (idInp) idInp.value = existing.banner_id || '';
       if (tInp) tInp.value = existing.title || '';
+      if (sInp) sInp.value = existing.subtitle || '';
       if (imgInp) imgInp.value = existing.image_url || '';
-      if (linkInp) linkInp.value = existing.link_url || existing.link || '/products';
-      if (posInp) posInp.value = existing.sort_order ?? existing.position ?? 1;
+      if (linkInp) linkInp.value = existing.target_url || existing.link_url || existing.link || '/products';
+      if (ctaInp) ctaInp.value = existing.cta_text || existing.button_text || 'এখনই দেখুন →';
+      if (posInp) posInp.value = existing.slide_position ?? existing.sort_order ?? existing.position ?? 1;
       if (stInp) stInp.value = existing.status || 'Active';
-      if (createdInp) createdInp.value = existing.created_at || nowStr;
       window.previewAdminBannerImage(existing.image_url || '');
     } else {
       if (titleEl) titleEl.textContent = '➕ নতুন ব্যানার যুক্ত করুন';
       if (editInp) editInp.value = '';
-      if (idInp) idInp.value = '';
       if (tInp) tInp.value = '';
+      if (sInp) sInp.value = '';
       if (imgInp) imgInp.value = '';
       if (linkInp) linkInp.value = '/products';
+      if (ctaInp) ctaInp.value = 'এখনই দেখুন →';
       if (posInp) posInp.value = banners.length + 1;
       if (stInp) stInp.value = 'Active';
-      if (createdInp) createdInp.value = nowStr;
       window.previewAdminBannerImage('');
     }
 
@@ -4942,14 +4968,14 @@ window.openBulkSelectedProductsModal = function(mode) {
   window.handleAdminAddBanner = async function(e) {
     e.preventDefault();
     const editId = document.getElementById('adm-edit-banner-id')?.value.trim();
-    const customId = document.getElementById('adm-new-banner-id')?.value.trim();
     const title = document.getElementById('adm-new-banner-title')?.value.trim();
+    const subtitle = document.getElementById('adm-new-banner-subtitle')?.value.trim() || '';
     const rawImage = document.getElementById('adm-new-banner-image')?.value.trim();
     const image = window.normalizeAdminImageUrl(rawImage);
-    const link = document.getElementById('adm-new-banner-link')?.value.trim() || '/products';
-    const sortOrder = Number(document.getElementById('adm-new-banner-pos')?.value || 1);
+    const targetUrl = document.getElementById('adm-new-banner-link')?.value.trim() || '/products';
+    const ctaText = document.getElementById('adm-new-banner-cta')?.value.trim() || 'এখনই দেখুন →';
+    const slidePos = Number(document.getElementById('adm-new-banner-pos')?.value || 1);
     const status = document.getElementById('adm-new-banner-status')?.value || 'Active';
-    const createdAt = document.getElementById('adm-new-banner-created-at')?.value.trim() || new Date().toISOString().slice(0, 19).replace('T', ' ');
     if (!title || !image) return;
 
     let banners = [...window.getAdminBannersList()];
@@ -4957,19 +4983,22 @@ window.openBulkSelectedProductsModal = function(mode) {
     if (editId) {
       banners = banners.map(b => {
         if (b.banner_id === editId) {
-          const finalId = customId || editId;
           targetPayload = {
             ...b,
-            banner_id: finalId,
-            id: finalId,
+            banner_id: editId,
+            id: editId,
             title,
+            subtitle,
             image_url: image,
-            link_url: link,
-            link,
-            sort_order: sortOrder,
-            position: sortOrder,
-            status,
-            created_at: createdAt
+            target_url: targetUrl,
+            link_url: targetUrl,
+            link: targetUrl,
+            cta_text: ctaText,
+            button_text: ctaText,
+            slide_position: slidePos,
+            sort_order: slidePos,
+            position: slidePos,
+            status
           };
           return targetPayload;
         }
@@ -4980,26 +5009,31 @@ window.openBulkSelectedProductsModal = function(mode) {
       }
       if (toast && toast.success) toast.success(`"${title}" আপডেট হয়েছে!`, 'ব্যানার আপডেট');
     } else {
-      const newId = customId || ('BAN-' + Math.floor(100 + Math.random() * 900));
+      const newId = 'BAN-' + Math.floor(100 + Math.random() * 900);
       const newBanner = {
         banner_id: newId,
         id: newId,
         title,
+        subtitle,
         image_url: image,
-        link_url: link,
-        link,
-        sort_order: sortOrder,
-        position: sortOrder,
-        status,
-        created_at: createdAt
+        target_url: targetUrl,
+        link_url: targetUrl,
+        link: targetUrl,
+        cta_text: ctaText,
+        button_text: ctaText,
+        slide_position: slidePos,
+        sort_order: slidePos,
+        position: slidePos,
+        status
       };
       banners.unshift(newBanner);
       apiClient.request('banners/add', newBanner).catch(() => {});
       if (toast && toast.success) toast.success(`"${title}" যুক্ত হয়েছে!`, 'নতুন ব্যানার');
     }
 
-    localStorage.setItem('dcbd_sheet_banners', JSON.stringify(banners));
+    try { localStorage.setItem('dcbd_sheet_banners', JSON.stringify(banners)); } catch (e) {}
     if (window.__adminState) window.__adminState.banners = banners;
+    window.dispatchEvent(new CustomEvent('dcbd:banners-synced', { detail: { items: banners } }));
 
     document.getElementById('form-add-banner-dedicated')?.reset();
     document.getElementById('modal-add-banner')?.classList.add('hidden');
@@ -11958,35 +11992,41 @@ installAdminOrdersVisitorsCustomersReviewsUpgrade();
     banners: {
       title: '🖼️ ব্যানার বাল্ক আপলোড',
       sampleName: 'Banners_Bulk_Template',
-      headers: ['Banner_ID', 'Title', 'Image_URL', 'Link', 'Sort_Order', 'Status', 'Created_At'],
+      headers: ['Title', 'Subtitle', 'Image_URL', 'Target_URL', 'CTA_Text', 'Slide_Position', 'Status'],
       sampleRows: [],
       endpoint: 'banners/bulk_upsert',
       storageKey: 'dcbd_sheet_banners',
       stateKey: 'banners',
       mapRow: (r, idx, o) => {
-        const nowStr = new Date().toISOString().slice(0, 19).replace('T', ' ');
-        const bId = pickVal(o, ['banner_id', 'id', 'col_0'], 'BAN-' + (200 + idx + 1));
+        const bId = pickVal(o, ['banner_id', 'id'], 'BAN-' + Date.now().toString().slice(-4) + '-' + (idx + 1));
+        const title = pickVal(o, ['title', 'name', 'col_0'], 'ব্যানার');
+        const subtitle = pickVal(o, ['subtitle', 'sub_title', 'description', 'col_1'], '');
         const rawImg = pickVal(o, ['image_url', 'image', 'banner_image', 'img', 'photo', 'col_2'], '/public/icon/logo.png');
         const img = window.normalizeAdminImageUrl ? window.normalizeAdminImageUrl(rawImg) : rawImg;
-        const link = pickVal(o, ['link', 'link_url', 'target_url', 'url', 'col_3'], '/products');
-        const order = numVal(pickVal(o, ['sort_order', 'position', 'order', 'col_4'], String(idx + 1)), idx + 1);
-        const status = pickVal(o, ['status', 'col_5'], 'Active') || 'Active';
-        const createdAt = pickVal(o, ['created_at', 'date', 'created', 'col_6'], nowStr) || nowStr;
+        const targetUrl = pickVal(o, ['target_url', 'link_url', 'link', 'url', 'col_3'], '/products');
+        const cta = pickVal(o, ['cta_text', 'button_text', 'cta', 'col_4'], 'এখনই দেখুন →');
+        const pos = numVal(pickVal(o, ['slide_position', 'sort_order', 'position', 'order', 'col_5'], String(idx + 1)), idx + 1);
+        const status = pickVal(o, ['status', 'col_6'], 'Active') || 'Active';
         return {
           banner_id: bId,
           id: bId,
-          title: pickVal(o, ['title', 'name', 'col_1'], 'ব্যানার'),
+          title,
+          subtitle,
           image_url: img,
-          link_url: link,
-          link: link,
-          sort_order: order,
-          position: order,
-          status: status,
-          created_at: createdAt
+          target_url: targetUrl,
+          link_url: targetUrl,
+          link: targetUrl,
+          cta_text: cta,
+          button_text: cta,
+          slide_position: pos,
+          sort_order: pos,
+          position: pos,
+          status
         };
       },
       afterSave: () => {
         if (window.renderAdminBannersList) window.renderAdminBannersList();
+        window.dispatchEvent(new CustomEvent('dcbd:banners-synced', { detail: { items: window.getAdminBannersList ? window.getAdminBannersList() : [] } }));
       }
     },
     resellers: {
@@ -12504,7 +12544,14 @@ installAdminOrdersVisitorsCustomersReviewsUpgrade();
       }
 
       if (window.apiClient && typeof window.apiClient.request === 'function') {
-        await window.apiClient.request(schema.endpoint, { items, _force: Date.now() }).catch(() => {});
+        const CHUNK_SIZE = 100;
+        for (let i = 0; i < items.length; i += CHUNK_SIZE) {
+          const chunk = items.slice(i, i + CHUNK_SIZE);
+          if (btnEl) {
+            btnEl.innerHTML = `⏳ সংরক্ষণ হচ্ছে... ${Math.min(i + chunk.length, items.length)} / ${items.length}`;
+          }
+          await window.apiClient.request(schema.endpoint, { items: chunk, _force: Date.now() }).catch(() => {});
+        }
       }
 
       if (schema.afterSave) schema.afterSave();
