@@ -108,6 +108,70 @@ function renderBatchSlice(allCats, batchIdx) {
   return { html, start, end, totalBatches, safeBatch };
 }
 
+function normalizeHomeBannerUrl(rawUrl) {
+  let u = String(rawUrl || '').trim();
+  if (!u) return '';
+  if (u.startsWith('data:image/') || u.startsWith('blob:') || u.startsWith('/')) return u;
+  if (u.startsWith('//')) return 'https:' + u;
+  u = u.replace(/^[<"']+|[>"']+$/g, '').trim();
+  const gDriveFile = u.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
+  if (gDriveFile && gDriveFile[1]) {
+    return 'https://drive.google.com/thumbnail?id=' + gDriveFile[1] + '&sz=w1600';
+  }
+  const gDriveId = u.match(/drive\.google\.com\/(?:open|uc)\?(?:.*&)?id=([a-zA-Z0-9_-]+)/i);
+  if (gDriveId && gDriveId[1]) {
+    return 'https://drive.google.com/thumbnail?id=' + gDriveId[1] + '&sz=w1600';
+  }
+  if (/dropbox\.com/i.test(u)) {
+    if (u.includes('dl=0')) return u.replace('dl=0', 'raw=1');
+    if (!u.includes('raw=1')) return u + (u.includes('?') ? '&' : '?') + 'raw=1';
+  }
+  const ghBlob = u.match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/(.+)$/i);
+  if (ghBlob) {
+    return 'https://raw.githubusercontent.com/' + ghBlob[1] + '/' + ghBlob[2] + '/' + ghBlob[3];
+  }
+  if (!/^https?:\/\//i.test(u) && /^[a-z0-9.-]+\.[a-z]{2,}\//i.test(u)) {
+    return 'https://' + u;
+  }
+  return u;
+}
+
+function getLocalCachedBanners() {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    const saved = JSON.parse(localStorage.getItem('dcbd_sheet_banners') || '[]');
+    return Array.isArray(saved) ? saved : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function normalizeBannerRecord(b, idx) {
+  if (!b || typeof b !== 'object') return null;
+  const pick = (keys, fb = '') => {
+    for (const k of keys) {
+      if (b[k] !== undefined && b[k] !== null && String(b[k]).trim() !== '') {
+        return String(b[k]).trim();
+      }
+    }
+    return fb;
+  };
+  const statusRaw = pick(['status', 'Status'], 'Active').toLowerCase();
+  const isActive = statusRaw !== 'inactive' && statusRaw !== 'disabled' && statusRaw !== 'false' && statusRaw !== '0' && statusRaw !== 'নিষ্ক্রিয়';
+  const orderNum = parseFloat(pick(['sort_order', 'Sort_Order', 'position', 'Position', 'order'], String(idx + 1)));
+  return {
+    banner_id: pick(['banner_id', 'Banner_ID', 'id', 'ID'], 'BAN-' + (idx + 1)),
+    title: pick(['title', 'Title', 'name'], ''),
+    subtitle: pick(['subtitle', 'Subtitle'], ''),
+    image_url: normalizeHomeBannerUrl(pick(['image_url', 'Image_URL', 'image', 'Image', 'banner_image'], '')),
+    link_url: pick(['link', 'Link', 'link_url', 'Link_URL', 'target_url', 'url'], '/products'),
+    sort_order: isNaN(orderNum) ? (idx + 1) : orderNum,
+    status: isActive ? 'Active' : 'Inactive',
+    isActive,
+    created_at: pick(['created_at', 'Created_At', 'date'], '')
+  };
+}
+
 function isHomePath() {
   if (typeof window === 'undefined') return false;
   const path = (window.location.pathname || '/').replace(/\/+$/, '') || '/';
@@ -120,8 +184,9 @@ if (typeof window !== 'undefined' && !window.__dcbdProductsSyncListener) {
   let _homeRefreshTimer = null;
   const refreshHomeIfActive = (ev) => {
     if (!isHomePath() || window.__dcbdRenderingHome) return;
+    const evType = ev && ev.type ? ev.type : '';
     const detailItems = ev && ev.detail && Array.isArray(ev.detail.items) ? ev.detail.items : null;
-    if (detailItems && window.__dcbdLastHomeProdCount === detailItems.length) return;
+    if (evType === 'dcbd:products-synced' && detailItems && window.__dcbdLastHomeProdCount === detailItems.length) return;
     clearTimeout(_homeRefreshTimer);
     _homeRefreshTimer = setTimeout(async () => {
       if (!isHomePath() || window.__dcbdRenderingHome) return;
@@ -335,7 +400,7 @@ export async function renderHomePage() {
         { data: { items: apiClient.getCachedProducts ? apiClient.getCachedProducts() : (apiClient.products || []) } },
         { data: { items: apiClient.sheetCategories || [] } },
         { data: { items: apiClient.sheetBrands || [] } },
-        _emptyRes
+        { data: { items: getLocalCachedBanners() } }
       ]), 2200))
     ]);
   } finally {
@@ -347,35 +412,26 @@ export async function renderHomePage() {
   const products = (prodRes?.data?.items) || [];
   const categories = (catRes?.data?.items) || [];
   const brands = (brandRes?.data?.items) || [];
-  const rawBanners = (bannerRes?.data?.items) || [];
+  const apiBanners = Array.isArray(bannerRes?.data?.items) ? bannerRes.data.items : [];
+  const localBanners = getLocalCachedBanners();
+  const rawBanners = apiBanners.length > 0 ? apiBanners : localBanners;
 
-  const activeBanners = rawBanners.filter(b => {
-    const st = String(b.status || b.Status || 'Active').trim().toLowerCase();
-    return st !== 'inactive' && st !== 'disabled' && st !== 'false';
-  });
+  const activeBanners = rawBanners
+    .map((b, idx) => normalizeBannerRecord(b, idx))
+    .filter(b => b && b.isActive && b.image_url)
+    .sort((a, b) => a.sort_order - b.sort_order);
 
-  const defaultBanners = [
-    {
-      banner_id: "BAN-01",
-      title: "স্মার্ট গ্যাজেট ও প্রিমিয়াম কালেকশন",
-      subtitle: "সেরা মানের অরিজিনাল পণ্য এখন সাশ্রয়ী মূল্যে ও দ্রুত হোম ডেলিভারিতে।",
-      tag: "🔥 স্পেশাল অফার",
-      image_url: "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=1200&auto=format&fit=crop&q=75",
-      link_url: "/products",
-      button_text: "শপিং শুরু করুন"
-    },
-    {
-      banner_id: "BAN-02",
-      title: "১০০% খাঁটি অর্গানিক ও লাইফস্টাইল পণ্য",
-      subtitle: "বিকাশ/নগদ অগ্রিম পেমেন্টে ৫% ছাড় এবং ৳২,০০০+ অর্ডারে ফ্রি ডেলিভারি!",
-      tag: "🌿 অর্গানিক ও লাইফস্টাইল",
-      image_url: "https://images.unsplash.com/photo-1556911220-e15b29be8c8f?w=1200&auto=format&fit=crop&q=75",
-      link_url: "/offers",
-      button_text: "অফার দেখুন"
-    }
-  ];
-
-  const banners = activeBanners.length > 0 ? activeBanners : defaultBanners;
+  const banners = activeBanners.length > 0 ? activeBanners : [{
+    banner_id: 'BAN-DEFAULT',
+    title: 'ড্রিম কার্ট বিডি',
+    subtitle: '',
+    image_url: '/public/icon/logo.png',
+    link_url: '/products',
+    sort_order: 1,
+    status: 'Active',
+    isActive: true,
+    created_at: ''
+  }];
 
   // Build category metadata lookup
   const catMetaByKey = new Map();
@@ -804,29 +860,26 @@ export async function renderHomePage() {
       <section class="dc-hero">
         <div id="hero-slider">
           ${banners.map((b, i) => {
-            const imgUrl = b.image_url || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=1200&auto=format&fit=crop&q=75';
-            const linkUrl = b.link_url || '/products';
-            const btnText = b.button_text || b.cta_text || 'এখনই দেখুন';
-            const tag = b.tag || 'ড্রিম কার্ট বিডি';
+            const imgUrl = normalizeHomeBannerUrl(b.image_url) || '/public/icon/logo.png';
+            const linkUrl = b.link_url || b.link || '/products';
+            const titleText = b.title || '';
             const imgAttrs = i === 0
               ? 'fetchpriority="high" decoding="async"'
               : 'loading="lazy" decoding="async"';
             return `
-              <div class="banner-slide ${i === 0 ? 'active-slide' : ''}">
-                <img src="${escHtml(imgUrl)}" alt="${escHtml(b.title || 'Dream Cart BD')}" class="dc-hero-bg" ${imgAttrs} onerror="this.src='https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=1200&auto=format&fit=crop&q=75';" />
+              <div class="banner-slide ${i === 0 ? 'active-slide' : ''}" data-banner-id="${escHtml(b.banner_id || '')}" data-sort-order="${escHtml(String(b.sort_order ?? (i + 1)))}">
+                <img src="${escHtml(imgUrl)}" alt="${escHtml(titleText || 'Dream Cart BD')}" referrerpolicy="no-referrer" class="dc-hero-bg" ${imgAttrs} onerror="this.onerror=null; this.src='/public/icon/logo.png';" />
                 <div class="dc-hero-overlay"></div>
                 <div class="dc-hero-inner">
                   <div class="min-w-0">
-                    <span class="dc-hero-tag">${escHtml(tag)}</span>
-                    <h1 class="dc-hero-title">${escHtml(b.title || 'স্বাগতম ড্রিম কার্ট বিডিতে')}</h1>
-                    ${b.subtitle ? `<p class="dc-hero-sub">${escHtml(b.subtitle)}</p>` : ''}
+                    ${titleText ? `<h1 class="dc-hero-title">${escHtml(titleText)}</h1>` : ''}
                     <div class="dc-hero-actions">
-                      <a href="${escHtml(linkUrl)}" class="btn-primary py-2.5 px-5 text-xs sm:text-sm font-black shadow-lg">${escHtml(btnText)} →</a>
+                      <a href="${escHtml(linkUrl)}" class="btn-primary py-2.5 px-5 text-xs sm:text-sm font-black shadow-lg">এখনই দেখুন →</a>
                       <a href="/offers" class="dc-hero-btn-sec">অফারসমূহ</a>
                     </div>
                   </div>
                   <div class="dc-hero-visual">
-                    <img src="${escHtml(imgUrl)}" alt="${escHtml(b.title || 'Dream Cart BD')}" loading="lazy" decoding="async" class="w-full h-full object-cover" />
+                    <img src="${escHtml(imgUrl)}" alt="${escHtml(titleText || 'Dream Cart BD')}" referrerpolicy="no-referrer" loading="lazy" decoding="async" class="w-full h-full object-cover" onerror="this.onerror=null; this.src='/public/icon/logo.png';" />
                   </div>
                 </div>
               </div>
