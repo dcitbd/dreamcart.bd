@@ -1033,11 +1033,15 @@ export function renderCategoryBrandModule({ products = [], categories = [], bran
                   <p class="text-[11px] text-slate-400">নতুন ব্যানার যোগ, এডিট, ডিলিট, পজিশন সাজানো এবং সক্রিয়/নিষ্ক্রিয় স্ট্যাটাস নিয়ন্ত্রণ</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                  <div class="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 p-0.5">
+                    <button type="button" id="banner-view-card-btn" onclick="window.setAdminBannerViewMode && window.setAdminBannerViewMode('card')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 text-white transition">⊞ কার্ড ভিউ</button>
+                    <button type="button" id="banner-view-list-btn" onclick="window.setAdminBannerViewMode && window.setAdminBannerViewMode('list')" class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 dark:text-slate-300 transition">☰ লিস্ট ভিউ</button>
+                  </div>
                   <button type="button" class="btn-secondary py-2 px-3 font-bold text-emerald-700 border-emerald-300" onclick="window.openUniversalBulkUploadModal('banners')">📤 বাল্ক আপলোড</button>
                   <button type="button" class="btn-primary py-2 px-4 font-bold shadow" onclick="window.openAdminBannerModal('')">
                     + নতুন ব্যানার যুক্ত করুন
                   </button>
-                  <button type="button" class="btn-secondary py-2 px-3" onclick="window.exportGenericCsv('Banners_Export', ['ID', 'Title', 'Subtitle', 'Image', 'Link', 'Status'], (window.getAdminBannersList ? window.getAdminBannersList() : []).map(b => [b.banner_id, b.title, b.subtitle, b.image_url, b.link_url, b.status]))">
+                  <button type="button" class="btn-secondary py-2 px-3" onclick="window.exportGenericCsv('Banners_Export', ['Banner_ID', 'Title', 'Image_URL', 'Link', 'Sort_Order', 'Status', 'Created_At'], (window.getAdminBannersList ? window.getAdminBannersList() : []).map((b, i) => [b.banner_id || '', b.title || '', b.image_url || '', b.link_url || '', b.sort_order ?? b.position ?? (i + 1), b.status || 'Active', b.created_at || '']))">
                     📥 CSV
                   </button>
                   <button type="button" class="btn-secondary py-2 px-3" onclick="window.printActiveSection()">
@@ -1067,8 +1071,8 @@ export function renderCategoryBrandModule({ products = [], categories = [], bran
                 />
               </div>
 
-              <!-- Banners Grid Container -->
-              <div id="admin-banners-grid-container" class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs"></div>
+              <!-- Banners Grid / List Container -->
+              <div id="admin-banners-grid-container" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 text-xs"></div>
             </div>
           </div>
 
@@ -1082,53 +1086,53 @@ export function renderCategoryBrandModule({ products = [], categories = [], bran
               <form id="form-add-banner-dedicated" class="space-y-3" onsubmit="window.handleAdminAddBanner(event)">
                 <input type="hidden" id="adm-edit-banner-id" value="" />
 
-                <div>
-                  <label class="block font-bold mb-1">ব্যানার শিরোনাম (Title) *</label>
-                  <input type="text" id="adm-new-banner-title" required placeholder="যেমন: স্মার্ট কিচেন ও নিরাপদ কুকিং গ্যাজেট" class="form-control text-xs w-full py-2 px-3 rounded-xl font-bold" />
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block font-bold mb-1">Banner_ID</label>
+                    <input type="text" id="adm-new-banner-id" placeholder="ফাঁকা রাখলে অটো তৈরি হবে" class="form-control text-xs w-full py-2 px-3 rounded-xl font-mono font-bold" />
+                  </div>
+                  <div>
+                    <label class="block font-bold mb-1">Created_At</label>
+                    <input type="text" id="adm-new-banner-created-at" class="form-control text-xs w-full py-2 px-3 rounded-xl font-mono" />
+                  </div>
                 </div>
 
                 <div>
-                  <label class="block font-bold mb-1">সাবটাইটেল / অফার বিবরণ (Subtitle)</label>
-                  <input type="text" id="adm-new-banner-subtitle" placeholder="যেমন: সর্বোচ্চ ৩০% বিশেষ ছাড় চলছে!" class="form-control text-xs w-full py-2 px-3 rounded-xl" />
+                  <label class="block font-bold mb-1">Title *</label>
+                  <input type="text" id="adm-new-banner-title" required placeholder="ব্যানার শিরোনাম লিখুন" class="form-control text-xs w-full py-2 px-3 rounded-xl font-bold" />
                 </div>
 
                 <div class="space-y-2">
-                  <label class="block font-bold">ব্যানার ছবি (Image URL অথবা ফাইল আপলোড) *</label>
+                  <label class="block font-bold">Image_URL (যেকোনো ইমেজ লিংক বা ফাইল আপলোড) *</label>
                   <div class="flex flex-col sm:flex-row gap-2">
                     <input
                       type="text"
                       id="adm-new-banner-image"
                       required
-                      placeholder="https://images.unsplash.com/..."
-                      oninput="const p=document.getElementById('adm-banner-modal-preview'); if(p){p.src=this.value; p.classList.remove('hidden');}"
+                      placeholder="ছবির লিংক পেস্ট করুন (Direct / Drive / Dropbox / GitHub)"
+                      oninput="window.previewAdminBannerImage && window.previewAdminBannerImage(this.value)"
                       class="form-control text-xs flex-1 py-2 px-3 rounded-xl font-mono"
                     />
                     <label class="btn-secondary py-2 px-3 text-xs font-bold cursor-pointer inline-flex items-center justify-center whitespace-nowrap">
-                      <span>📤 ছবি ফাইল আপলোড</span>
+                      <span>📤 ফাইল আপলোড</span>
                       <input type="file" accept="image/*" class="hidden" onchange="window.handleBannerFileUpload(this)" />
                     </label>
                   </div>
-                  <img id="adm-banner-modal-preview" src="" class="hidden w-full h-32 object-cover rounded-2xl shadow-sm" onerror="this.classList.add('hidden')" />
+                  <img id="adm-banner-modal-preview" src="" referrerpolicy="no-referrer" class="hidden w-full h-28 object-cover rounded-xl border border-slate-200 dark:border-slate-700" onerror="this.classList.add('hidden')" />
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label class="block font-bold mb-1">টার্গেট লিংক (Target URL)</label>
-                    <input type="text" id="adm-new-banner-link" placeholder="/products?cat=Kitchen" value="/products" class="form-control text-xs w-full py-2 px-3 rounded-xl font-mono" />
-                  </div>
-                  <div>
-                    <label class="block font-bold mb-1">বাটন টেক্সট (CTA Text)</label>
-                    <input type="text" id="adm-new-banner-cta" placeholder="এখনই কিনুন →" value="এখনই কিনুন →" class="form-control text-xs w-full py-2 px-3 rounded-xl font-bold" />
-                  </div>
+                <div>
+                  <label class="block font-bold mb-1">Link</label>
+                  <input type="text" id="adm-new-banner-link" placeholder="/products" value="/products" class="form-control text-xs w-full py-2 px-3 rounded-xl font-mono" />
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
                   <div>
-                    <label class="block font-bold mb-1">স্লাইড পজিশন / ক্রম</label>
+                    <label class="block font-bold mb-1">Sort_Order</label>
                     <input type="number" id="adm-new-banner-pos" min="1" value="1" class="form-control text-xs w-full py-2 px-3 rounded-xl font-mono font-bold" />
                   </div>
                   <div>
-                    <label class="block font-bold mb-1">স্ট্যাটাস (Status)</label>
+                    <label class="block font-bold mb-1">Status</label>
                     <select id="adm-new-banner-status" class="form-control text-xs w-full py-2 px-3 rounded-xl font-bold">
                       <option value="Active">Active (সক্রিয়)</option>
                       <option value="Inactive">Inactive (নিষ্ক্রিয়)</option>
