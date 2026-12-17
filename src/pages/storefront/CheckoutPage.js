@@ -1316,7 +1316,7 @@ export function renderCheckoutPage() {
           <div class="co-hero-actions">
             <span class="co-live-badge">
               <span class="co-live-dot"></span>
-              <span>এডমিন প্যানেল লাইভ সিঙ্কড</span>
+              <span>লাইভ সিঙ্কড</span>
             </span>
             <button
               type="button"
