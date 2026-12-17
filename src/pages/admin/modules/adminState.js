@@ -3059,8 +3059,16 @@ window.openBulkSelectedProductsModal = function(mode) {
     const clean = String(csvText || '').replace(/^\uFEFF/, '');
     if (!clean.trim()) return [];
 
-    const firstLine = clean.split(/\r?\n/)[0] || '';
-    const delimiter = (firstLine.includes('\t') && !firstLine.includes(',')) ? '\t' : ',';
+    const firstLine = clean.split(/\r?\n/).find(l => l.trim().length > 0) || '';
+    const countChar = (s, ch) => (s.split(ch).length - 1);
+    let delimiter = ',';
+    if (firstLine.includes('|') && countChar(firstLine, '|') >= 2) {
+      delimiter = '|';
+    } else if (firstLine.includes('\t') && countChar(firstLine, '\t') >= countChar(firstLine, ',')) {
+      delimiter = '\t';
+    } else if (firstLine.includes(';') && countChar(firstLine, ';') > countChar(firstLine, ',')) {
+      delimiter = ';';
+    }
 
     const rows = [];
     let row = [];
@@ -4293,6 +4301,59 @@ window.openBulkSelectedProductsModal = function(mode) {
   // ============================================================================
   window.__bannerFilterStatus = window.__bannerFilterStatus || 'all';
   window.__bannerSearchQuery = window.__bannerSearchQuery || '';
+  window.__bannerViewMode = window.__bannerViewMode || (typeof localStorage !== 'undefined' ? (localStorage.getItem('dcbd_banner_view_mode') || 'card') : 'card');
+
+  window.normalizeAdminImageUrl = function(rawUrl) {
+    let u = String(rawUrl || '').trim();
+    if (!u) return '';
+    if (u.startsWith('data:image/') || u.startsWith('blob:') || u.startsWith('/')) return u;
+    if (u.startsWith('//')) return 'https:' + u;
+    // Strip wrapping angle brackets or quotes
+    u = u.replace(/^[<"']+|[>"']+$/g, '').trim();
+    // Google Drive links
+    const gDriveFile = u.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
+    if (gDriveFile && gDriveFile[1]) {
+      return 'https://drive.google.com/thumbnail?id=' + gDriveFile[1] + '&sz=w1600';
+    }
+    const gDriveId = u.match(/drive\.google\.com\/(?:open|uc)\?(?:.*&)?id=([a-zA-Z0-9_-]+)/i);
+    if (gDriveId && gDriveId[1]) {
+      return 'https://drive.google.com/thumbnail?id=' + gDriveId[1] + '&sz=w1600';
+    }
+    // Dropbox links
+    if (/dropbox\.com/i.test(u)) {
+      if (u.includes('dl=0')) return u.replace('dl=0', 'raw=1');
+      if (!u.includes('raw=1')) return u + (u.includes('?') ? '&' : '?') + 'raw=1';
+    }
+    // GitHub blob links
+    const ghBlob = u.match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/(.+)$/i);
+    if (ghBlob) {
+      return 'https://raw.githubusercontent.com/' + ghBlob[1] + '/' + ghBlob[2] + '/' + ghBlob[3];
+    }
+    // Plain domain without protocol
+    if (!/^https?:\/\//i.test(u) && /^[a-z0-9.-]+\.[a-z]{2,}\//i.test(u)) {
+      return 'https://' + u;
+    }
+    return u;
+  };
+
+  window.previewAdminBannerImage = function(rawVal) {
+    const p = document.getElementById('adm-banner-modal-preview');
+    if (!p) return;
+    const url = window.normalizeAdminImageUrl ? window.normalizeAdminImageUrl(rawVal) : String(rawVal || '').trim();
+    if (!url) {
+      p.src = '';
+      p.classList.add('hidden');
+      return;
+    }
+    p.src = url;
+    p.classList.remove('hidden');
+  };
+
+  window.setAdminBannerViewMode = function(mode) {
+    window.__bannerViewMode = mode === 'list' ? 'list' : 'card';
+    try { localStorage.setItem('dcbd_banner_view_mode', window.__bannerViewMode); } catch (e) {}
+    window.renderAdminBannersList();
+  };
 
   window.getAdminBannersList = function() {
     if (window.__adminState && Array.isArray(window.__adminState.banners) && window.__adminState.banners.length > 0) {
@@ -4305,11 +4366,7 @@ window.openBulkSelectedProductsModal = function(mode) {
         return saved;
       }
     } catch (e) {}
-    const defaults = [
-      { banner_id: 'BAN-01', title: 'স্মার্ট কিচেন ও নিরাপদ কুকিং গ্যাজেট', subtitle: 'সর্বোচ্চ ৩০% বিশেষ ছাড় চলছে!', image_url: 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?w=800', link_url: '/products?cat=Kitchen', cta_text: 'এখনই কিনুন →', position: 1, status: 'Active' },
-      { banner_id: 'BAN-02', title: '১০০% খাঁটি অর্গানিক ফুড ও সাপ্লিমেন্ট', subtitle: 'সুন্দরবনের প্রাকৃতিক চাকের মধু ও চিয়া সিড', image_url: 'https://images.unsplash.com/photo-1587049352847-4a222e784d38?w=800', link_url: '/products?cat=Organic%20%26%20Health', cta_text: 'অর্ডার করুন →', position: 2, status: 'Active' }
-    ];
-    localStorage.setItem('dcbd_sheet_banners', JSON.stringify(defaults));
+    const defaults = [];
     if (window.__adminState) window.__adminState.banners = defaults;
     return defaults;
   };
@@ -4317,9 +4374,9 @@ window.openBulkSelectedProductsModal = function(mode) {
   window.syncBannerCountersEverywhere = function() {
     const banners = window.getAdminBannersList();
     const total = banners.length;
-    const activeCount = banners.filter(b => (b.status || 'Active') === 'Active').length;
+    const activeCount = banners.filter(b => String(b.status || 'Active').trim().toLowerCase() !== 'inactive').length;
     const inactiveCount = total - activeCount;
-    const linkedCount = banners.filter(b => Boolean((b.link_url || '').trim())).length;
+    const linkedCount = banners.filter(b => Boolean((b.link_url || b.link || '').trim())).length;
 
     const setElText = (id, val) => {
       const el = document.getElementById(id);
@@ -4340,8 +4397,25 @@ window.openBulkSelectedProductsModal = function(mode) {
   };
 
   window.renderAdminBannersList = function() {
-    const banners = window.getAdminBannersList();
+    const banners = [...window.getAdminBannersList()].sort((a, b) => {
+      const pa = Number(a.sort_order ?? a.position ?? 999);
+      const pb = Number(b.sort_order ?? b.position ?? 999);
+      return pa - pb;
+    });
     window.syncBannerCountersEverywhere();
+
+    const mode = window.__bannerViewMode === 'list' ? 'list' : 'card';
+    const cardBtn = document.getElementById('banner-view-card-btn');
+    const listBtn = document.getElementById('banner-view-list-btn');
+    if (cardBtn && listBtn) {
+      if (mode === 'card') {
+        cardBtn.className = 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 text-white transition';
+        listBtn.className = 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 dark:text-slate-300 transition';
+      } else {
+        listBtn.className = 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 text-white transition';
+        cardBtn.className = 'px-2.5 py-1.5 rounded-lg text-[11px] font-bold text-slate-600 dark:text-slate-300 transition';
+      }
+    }
 
     const container = document.getElementById('admin-banners-grid-container');
     if (!container) return;
@@ -4350,84 +4424,130 @@ window.openBulkSelectedProductsModal = function(mode) {
     const q = (window.__bannerSearchQuery || '').toLowerCase().trim();
 
     const filtered = banners.filter(b => {
-      const st = b.status || 'Active';
-      if (filterSt === 'Active' && st !== 'Active') return false;
-      if (filterSt === 'Inactive' && st === 'Active') return false;
+      const stRaw = String(b.status || 'Active').trim().toLowerCase();
+      const isAct = stRaw !== 'inactive' && stRaw !== 'disabled' && stRaw !== 'false';
+      if (filterSt === 'Active' && !isAct) return false;
+      if (filterSt === 'Inactive' && isAct) return false;
       if (q) {
-        const hay = `${b.banner_id || ''} ${b.title || ''} ${b.subtitle || ''} ${b.link_url || ''}`.toLowerCase();
+        const hay = `${b.banner_id || ''} ${b.title || ''} ${b.link_url || b.link || ''} ${b.created_at || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
 
     if (filtered.length === 0) {
+      container.className = 'text-xs';
       container.innerHTML = `
-        <div class="col-span-full p-8 rounded-3xl bg-slate-50 dark:bg-slate-800/50 text-center space-y-2">
+        <div class="p-8 rounded-2xl bg-slate-50 dark:bg-slate-800/50 text-center space-y-2 border border-dashed border-slate-300 dark:border-slate-700">
           <div class="text-2xl">🖼️</div>
           <div class="font-bold text-slate-700 dark:text-slate-200 text-sm">কোনো ব্যানার স্লাইড পাওয়া যায়নি</div>
-          <p class="text-xs text-slate-400">নতুন ব্যানার যোগ করতে উপরের "+ নতুন ব্যানার যুক্ত করুন" বাটনে ক্লিক করুন।</p>
+          <p class="text-xs text-slate-400">নতুন ব্যানার যোগ করতে উপরের "+ নতুন ব্যানার যুক্ত করুন" বা "বাল্ক আপলোড" বাটনে ক্লিক করুন।</p>
         </div>
       `;
       return;
     }
 
+    if (mode === 'list') {
+      container.className = 'overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700 text-xs';
+      container.innerHTML = `
+        <table class="w-full text-left border-collapse min-w-[780px]">
+          <thead class="bg-slate-100 dark:bg-slate-800 text-[10px] uppercase tracking-wider text-slate-600 dark:text-slate-300">
+            <tr>
+              <th class="p-2.5">Banner_ID</th>
+              <th class="p-2.5">Title &amp; Image</th>
+              <th class="p-2.5">Link</th>
+              <th class="p-2.5 text-center">Sort_Order</th>
+              <th class="p-2.5 text-center">Status</th>
+              <th class="p-2.5">Created_At</th>
+              <th class="p-2.5 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900">
+            ${filtered.map((bn, idx) => {
+              const rawId = String(bn.banner_id || `BAN-${idx + 1}`);
+              const safeId = rawId.replace(/'/g, "\\'");
+              const stRaw = String(bn.status || 'Active').trim().toLowerCase();
+              const isAct = stRaw !== 'inactive' && stRaw !== 'disabled' && stRaw !== 'false';
+              const pos = Number(bn.sort_order ?? bn.position ?? (idx + 1));
+              const imgUrl = window.normalizeAdminImageUrl(bn.image_url || '');
+              const linkUrl = bn.link_url || bn.link || '/products';
+              const createdAt = bn.created_at || '-';
+              return `
+                <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/60 transition">
+                  <td class="p-2.5 font-mono font-bold text-[11px] whitespace-nowrap">${rawId}</td>
+                  <td class="p-2.5">
+                    <div class="flex items-center gap-2.5 min-w-[180px]">
+                      <img src="${imgUrl}" referrerpolicy="no-referrer" alt="${bn.title || ''}" class="w-16 h-10 rounded-lg object-cover bg-slate-200 dark:bg-slate-700 flex-shrink-0" onerror="this.src='/public/icon/logo.png';" />
+                      <div class="min-w-0">
+                        <div class="font-bold text-slate-900 dark:text-white line-clamp-1">${bn.title || 'শিরোনামহীন'}</div>
+                        <div class="text-[10px] font-mono text-slate-400 truncate max-w-[180px]">${bn.image_url || ''}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="p-2.5 font-mono text-[11px] max-w-[140px] truncate">
+                    <a href="${linkUrl}" target="_blank" class="text-emerald-600 hover:underline">${linkUrl}</a>
+                  </td>
+                  <td class="p-2.5 text-center font-mono font-bold">#${pos}</td>
+                  <td class="p-2.5 text-center whitespace-nowrap">
+                    <button type="button" onclick="window.toggleAdminBannerStatus('${safeId}')" class="badge ${isAct ? 'badge-success' : 'badge-warning'} text-[10px] cursor-pointer">
+                      ${isAct ? 'Active' : 'Inactive'}
+                    </button>
+                  </td>
+                  <td class="p-2.5 font-mono text-[10px] text-slate-500 whitespace-nowrap">${createdAt}</td>
+                  <td class="p-2.5 text-right whitespace-nowrap">
+                    <div class="inline-flex items-center gap-1">
+                      <button type="button" onclick="window.moveAdminBannerSlide('${safeId}', -1)" class="btn-secondary py-1 px-1.5 text-[10px]" title="উপরে">↑</button>
+                      <button type="button" onclick="window.moveAdminBannerSlide('${safeId}', 1)" class="btn-secondary py-1 px-1.5 text-[10px]" title="নিচে">↓</button>
+                      <button type="button" onclick="window.openAdminBannerModal('${safeId}')" class="btn-primary py-1 px-2 text-[10px] font-bold">✏️</button>
+                      <button type="button" onclick="window.handleDeleteAdminBanner('${safeId}')" class="btn-secondary py-1 px-2 text-[10px] text-rose-600">🗑️</button>
+                    </div>
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      `;
+      return;
+    }
+
+    // Compact Card View (smaller cards)
+    container.className = 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5 text-xs';
     container.innerHTML = filtered.map((bn, idx) => {
-      const safeId = String(bn.banner_id || `BAN-${idx + 1}`).replace(/'/g, "\'");
-      const isAct = (bn.status || 'Active') === 'Active';
-      const pos = bn.position || (idx + 1);
-      const cta = bn.cta_text || 'এখনই দেখুন →';
+      const rawId = String(bn.banner_id || `BAN-${idx + 1}`);
+      const safeId = rawId.replace(/'/g, "\\'");
+      const stRaw = String(bn.status || 'Active').trim().toLowerCase();
+      const isAct = stRaw !== 'inactive' && stRaw !== 'disabled' && stRaw !== 'false';
+      const pos = Number(bn.sort_order ?? bn.position ?? (idx + 1));
+      const imgUrl = window.normalizeAdminImageUrl(bn.image_url || '');
+      const linkUrl = bn.link_url || bn.link || '/products';
+      const createdAt = bn.created_at || '';
       return `
-        <div class="admin-searchable-card bg-white dark:bg-slate-900 rounded-3xl p-4 shadow-sm flex flex-col justify-between space-y-3.5">
-          <div class="space-y-3">
-            <div class="relative h-44 rounded-2xl overflow-hidden bg-slate-900">
-              <img src="${bn.image_url}" alt="${bn.title || ''}" class="w-full h-full object-cover" onerror="this.src='https://images.unsplash.com/photo-1556911220-e15b29be8c8f?w=600';" />
-              <div class="absolute inset-0 bg-gradient-to-t from-slate-950/85 via-slate-950/30 to-transparent flex flex-col justify-between p-3.5">
-                <div class="flex items-center justify-between gap-2">
-                  <span class="px-2.5 py-0.5 rounded-full bg-slate-900/80 text-white font-mono text-[10px] font-bold">
-                    #${pos} • ${bn.banner_id || 'BAN-01'}
-                  </span>
-                  <button
-                    type="button"
-                    onclick="window.toggleAdminBannerStatus('${safeId}')"
-                    class="badge ${isAct ? 'badge-success' : 'badge-warning'} text-[10px] cursor-pointer"
-                    title="ক্লিক করে স্ট্যাটাস পরিবর্তন করুন"
-                  >
-                    ${isAct ? '● Active (সক্রিয়)' : '○ Inactive (নিষ্ক্রিয়)'}
-                  </button>
-                </div>
-                <div>
-                  <h4 class="text-white font-black text-sm line-clamp-1">${bn.title || 'শিরোনামহীন ব্যানার'}</h4>
-                  <p class="text-slate-200 text-[11px] line-clamp-1 mt-0.5">${bn.subtitle || 'কোনো সাবটাইটেল নেই'}</p>
-                </div>
+        <div class="admin-searchable-card bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 overflow-hidden shadow-sm flex flex-col justify-between">
+          <div>
+            <div class="relative h-24 bg-slate-900 overflow-hidden">
+              <img src="${imgUrl}" referrerpolicy="no-referrer" alt="${bn.title || ''}" loading="lazy" class="w-full h-full object-cover" onerror="this.src='/public/icon/logo.png';" />
+              <div class="absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between gap-1">
+                <span class="px-1.5 py-0.5 rounded bg-slate-950/80 text-white font-mono text-[9px] font-bold">#${pos} • ${rawId}</span>
+                <button type="button" onclick="window.toggleAdminBannerStatus('${safeId}')" class="px-1.5 py-0.5 rounded text-[9px] font-bold cursor-pointer ${isAct ? 'bg-emerald-600 text-white' : 'bg-amber-500 text-white'}">
+                  ${isAct ? 'Active' : 'Inactive'}
+                </button>
               </div>
             </div>
-
-            <div class="flex items-center justify-between gap-2 text-[11px] text-slate-500 px-1">
-              <div class="truncate">
-                <span class="font-bold text-slate-700 dark:text-slate-300">টার্গেট লিংক:</span>
-                <a href="${bn.link_url || '/products'}" target="_blank" class="font-mono text-emerald-600 hover:underline ml-1">${bn.link_url || '/products'}</a>
-              </div>
-              <span class="px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 font-bold text-[10px] flex-shrink-0">
-                ${cta}
-              </span>
+            <div class="p-2 space-y-1">
+              <h4 class="font-bold text-[11px] text-slate-900 dark:text-white line-clamp-1">${bn.title || 'শিরোনামহীন'}</h4>
+              <a href="${linkUrl}" target="_blank" class="block text-[10px] font-mono text-emerald-600 hover:underline truncate">${linkUrl}</a>
+              ${createdAt ? `<div class="text-[9px] font-mono text-slate-400 truncate">${createdAt}</div>` : ''}
             </div>
           </div>
-
-          <div class="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <div class="flex items-center gap-1">
-              <button type="button" onclick="window.moveAdminBannerSlide('${safeId}', -1)" class="btn-secondary py-1 px-2 text-[10px] font-bold" title="উপরে নিন">↑</button>
-              <button type="button" onclick="window.moveAdminBannerSlide('${safeId}', 1)" class="btn-secondary py-1 px-2 text-[10px] font-bold" title="নিচে নিন">↓</button>
-              <button type="button" onclick="window.toggleAdminBannerStatus('${safeId}')" class="btn-secondary py-1 px-2.5 text-[10px] font-bold">
-                ${isAct ? 'নিষ্ক্রিয় করুন' : 'সক্রিয় করুন'}
-              </button>
+          <div class="flex items-center justify-between gap-1 px-2 py-1.5 border-t border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40">
+            <div class="flex items-center gap-0.5">
+              <button type="button" onclick="window.moveAdminBannerSlide('${safeId}', -1)" class="btn-secondary py-0.5 px-1.5 text-[10px]" title="উপরে">↑</button>
+              <button type="button" onclick="window.moveAdminBannerSlide('${safeId}', 1)" class="btn-secondary py-0.5 px-1.5 text-[10px]" title="নিচে">↓</button>
             </div>
-            <div class="flex items-center gap-1.5">
-              <button type="button" onclick="window.openAdminBannerModal('${safeId}')" class="btn-primary py-1.5 px-3 text-[11px] font-bold">
-                ✏️ এডিট
-              </button>
-              <button type="button" onclick="window.handleDeleteAdminBanner('${safeId}')" class="btn-secondary py-1.5 px-3 text-[11px] font-bold text-rose-600">
-                🗑️ ডিলিট
-              </button>
+            <div class="flex items-center gap-1">
+              <button type="button" onclick="window.openAdminBannerModal('${safeId}')" class="btn-primary py-0.5 px-2 text-[10px] font-bold" title="এডিট">✏️</button>
+              <button type="button" onclick="window.handleDeleteAdminBanner('${safeId}')" class="btn-secondary py-0.5 px-2 text-[10px] text-rose-600" title="ডিলিট">🗑️</button>
             </div>
           </div>
         </div>
@@ -4463,14 +4583,10 @@ window.openBulkSelectedProductsModal = function(mode) {
           });
       if (!dataUrl) return;
       const urlInp = document.getElementById('adm-new-banner-image');
-      const prevImg = document.getElementById('adm-banner-modal-preview');
       if (urlInp) urlInp.value = dataUrl;
-      if (prevImg) {
-        prevImg.src = dataUrl;
-        prevImg.classList.remove('hidden');
-      }
+      window.previewAdminBannerImage(dataUrl);
       if (toast && toast.show) {
-        toast.show({ type: 'success', title: 'ব্যানার ছবি প্রস্তুত', message: 'ব্যানারের ছবি অপ্টিমাইজ করে প্রিভিউতে যুক্ত হয়েছে!' });
+        toast.show({ type: 'success', title: 'ব্যানার ছবি প্রস্তুত', message: 'ব্যানারের ছবি প্রিভিউতে যুক্ত হয়েছে!' });
       }
     } catch (e) {}
   };
@@ -4478,47 +4594,41 @@ window.openBulkSelectedProductsModal = function(mode) {
   window.openAdminBannerModal = function(bannerId = '') {
     const modal = document.getElementById('modal-add-banner');
     const titleEl = document.getElementById('modal-banner-header-title');
-    const idInp = document.getElementById('adm-edit-banner-id');
+    const editInp = document.getElementById('adm-edit-banner-id');
+    const idInp = document.getElementById('adm-new-banner-id');
     const tInp = document.getElementById('adm-new-banner-title');
-    const sInp = document.getElementById('adm-new-banner-subtitle');
     const imgInp = document.getElementById('adm-new-banner-image');
     const linkInp = document.getElementById('adm-new-banner-link');
-    const ctaInp = document.getElementById('adm-new-banner-cta');
     const posInp = document.getElementById('adm-new-banner-pos');
     const stInp = document.getElementById('adm-new-banner-status');
-    const prevImg = document.getElementById('adm-banner-modal-preview');
+    const createdInp = document.getElementById('adm-new-banner-created-at');
 
     const banners = window.getAdminBannersList();
     const existing = bannerId ? banners.find(b => b.banner_id === bannerId) : null;
+    const nowStr = new Date().toISOString().slice(0, 19).replace('T', ' ');
 
     if (existing) {
-      if (titleEl) titleEl.textContent = `✏️ ব্যানার স্লাইড এডিট করুন (${existing.banner_id})`;
-      if (idInp) idInp.value = existing.banner_id;
+      if (titleEl) titleEl.textContent = `✏️ ব্যানার এডিট (${existing.banner_id})`;
+      if (editInp) editInp.value = existing.banner_id;
+      if (idInp) idInp.value = existing.banner_id || '';
       if (tInp) tInp.value = existing.title || '';
-      if (sInp) sInp.value = existing.subtitle || '';
       if (imgInp) imgInp.value = existing.image_url || '';
-      if (linkInp) linkInp.value = existing.link_url || '/products';
-      if (ctaInp) ctaInp.value = existing.cta_text || 'এখনই কিনুন →';
-      if (posInp) posInp.value = existing.position || 1;
+      if (linkInp) linkInp.value = existing.link_url || existing.link || '/products';
+      if (posInp) posInp.value = existing.sort_order ?? existing.position ?? 1;
       if (stInp) stInp.value = existing.status || 'Active';
-      if (prevImg && existing.image_url) {
-        prevImg.src = existing.image_url;
-        prevImg.classList.remove('hidden');
-      }
+      if (createdInp) createdInp.value = existing.created_at || nowStr;
+      window.previewAdminBannerImage(existing.image_url || '');
     } else {
-      if (titleEl) titleEl.textContent = '➕ নতুন ব্যানার স্লাইড তৈরি করুন';
+      if (titleEl) titleEl.textContent = '➕ নতুন ব্যানার যুক্ত করুন';
+      if (editInp) editInp.value = '';
       if (idInp) idInp.value = '';
       if (tInp) tInp.value = '';
-      if (sInp) sInp.value = '';
       if (imgInp) imgInp.value = '';
       if (linkInp) linkInp.value = '/products';
-      if (ctaInp) ctaInp.value = 'এখনই কিনুন →';
       if (posInp) posInp.value = banners.length + 1;
       if (stInp) stInp.value = 'Active';
-      if (prevImg) {
-        prevImg.src = '';
-        prevImg.classList.add('hidden');
-      }
+      if (createdInp) createdInp.value = nowStr;
+      window.previewAdminBannerImage('');
     }
 
     if (modal) modal.classList.remove('hidden');
@@ -4527,13 +4637,14 @@ window.openBulkSelectedProductsModal = function(mode) {
   window.handleAdminAddBanner = async function(e) {
     e.preventDefault();
     const editId = document.getElementById('adm-edit-banner-id')?.value.trim();
+    const customId = document.getElementById('adm-new-banner-id')?.value.trim();
     const title = document.getElementById('adm-new-banner-title')?.value.trim();
-    const subtitle = document.getElementById('adm-new-banner-subtitle')?.value.trim();
-    const image = document.getElementById('adm-new-banner-image')?.value.trim();
+    const rawImage = document.getElementById('adm-new-banner-image')?.value.trim();
+    const image = window.normalizeAdminImageUrl(rawImage);
     const link = document.getElementById('adm-new-banner-link')?.value.trim() || '/products';
-    const ctaText = document.getElementById('adm-new-banner-cta')?.value.trim() || 'এখনই কিনুন →';
-    const position = Number(document.getElementById('adm-new-banner-pos')?.value || 1);
+    const sortOrder = Number(document.getElementById('adm-new-banner-pos')?.value || 1);
     const status = document.getElementById('adm-new-banner-status')?.value || 'Active';
+    const createdAt = document.getElementById('adm-new-banner-created-at')?.value.trim() || new Date().toISOString().slice(0, 19).replace('T', ' ');
     if (!title || !image) return;
 
     let banners = [...window.getAdminBannersList()];
@@ -4541,15 +4652,19 @@ window.openBulkSelectedProductsModal = function(mode) {
     if (editId) {
       banners = banners.map(b => {
         if (b.banner_id === editId) {
+          const finalId = customId || editId;
           targetPayload = {
             ...b,
+            banner_id: finalId,
+            id: finalId,
             title,
-            subtitle: subtitle || '',
             image_url: image,
             link_url: link,
-            cta_text: ctaText,
-            position,
-            status
+            link,
+            sort_order: sortOrder,
+            position: sortOrder,
+            status,
+            created_at: createdAt
           };
           return targetPayload;
         }
@@ -4558,21 +4673,24 @@ window.openBulkSelectedProductsModal = function(mode) {
       if (targetPayload) {
         apiClient.request('banners/update', targetPayload).catch(() => {});
       }
-      if (toast && toast.success) toast.success(`"${title}" সফলভাবে আপডেট ও গুগল শিটে সংরক্ষিত হয়েছে!`, 'ব্যানার আপডেট সম্পন্ন');
+      if (toast && toast.success) toast.success(`"${title}" আপডেট হয়েছে!`, 'ব্যানার আপডেট');
     } else {
+      const newId = customId || ('BAN-' + Math.floor(100 + Math.random() * 900));
       const newBanner = {
-        banner_id: 'BAN-' + Math.floor(100 + Math.random() * 900),
+        banner_id: newId,
+        id: newId,
         title,
-        subtitle: subtitle || '',
         image_url: image,
         link_url: link,
-        cta_text: ctaText,
-        position,
-        status
+        link,
+        sort_order: sortOrder,
+        position: sortOrder,
+        status,
+        created_at: createdAt
       };
       banners.unshift(newBanner);
       apiClient.request('banners/add', newBanner).catch(() => {});
-      if (toast && toast.success) toast.success(`"${title}" স্লাইডার ও গুগল শিটে সংরক্ষিত হয়েছে!`, 'নতুন ব্যানার যুক্ত');
+      if (toast && toast.success) toast.success(`"${title}" যুক্ত হয়েছে!`, 'নতুন ব্যানার');
     }
 
     localStorage.setItem('dcbd_sheet_banners', JSON.stringify(banners));
@@ -11533,29 +11651,33 @@ installAdminOrdersVisitorsCustomersReviewsUpgrade();
       }
     },
     banners: {
-      title: '🖼️ ব্যানার ও স্লাইডার বাল্ক আপলোড',
-      sampleName: 'Sample_Banners_Bulk_Sheet',
-      headers: ['Banner_ID', 'Title', 'Subtitle', 'Image_URL', 'Link', 'CTA_Text', 'Sort_Order', 'Status'],
-      sampleRows: [
-        ['BAN-201', 'মেগা ইলেকট্রনিক্স ফেস্টিভাল', 'সর্বোচ্চ ৪০% বিশেষ ছাড়!', 'https://images.unsplash.com/photo-1550009158-9ebf69173e03?w=1400', '/products', 'এখনই কিনুন →', '1', 'Active']
-      ],
+      title: '🖼️ ব্যানার বাল্ক আপলোড',
+      sampleName: 'Banners_Bulk_Template',
+      headers: ['Banner_ID', 'Title', 'Image_URL', 'Link', 'Sort_Order', 'Status', 'Created_At'],
+      sampleRows: [],
       endpoint: 'banners/bulk_upsert',
       storageKey: 'dcbd_sheet_banners',
       stateKey: 'banners',
       mapRow: (r, idx, o) => {
+        const nowStr = new Date().toISOString().slice(0, 19).replace('T', ' ');
         const bId = pickVal(o, ['banner_id', 'id', 'col_0'], 'BAN-' + (200 + idx + 1));
-        const cta = pickVal(o, ['cta_text', 'button_text', 'col_5'], 'এখনই কিনুন →');
+        const rawImg = pickVal(o, ['image_url', 'image', 'banner_image', 'img', 'photo', 'col_2'], '/public/icon/logo.png');
+        const img = window.normalizeAdminImageUrl ? window.normalizeAdminImageUrl(rawImg) : rawImg;
+        const link = pickVal(o, ['link', 'link_url', 'target_url', 'url', 'col_3'], '/products');
+        const order = numVal(pickVal(o, ['sort_order', 'position', 'order', 'col_4'], String(idx + 1)), idx + 1);
+        const status = pickVal(o, ['status', 'col_5'], 'Active') || 'Active';
+        const createdAt = pickVal(o, ['created_at', 'date', 'created', 'col_6'], nowStr) || nowStr;
         return {
           banner_id: bId,
           id: bId,
           title: pickVal(o, ['title', 'name', 'col_1'], 'ব্যানার'),
-          subtitle: pickVal(o, ['subtitle', 'description', 'col_2'], ''),
-          image_url: pickVal(o, ['image_url', 'image', 'banner_image', 'col_3', 'col_2'], '/public/icon/logo.png'),
-          link_url: pickVal(o, ['link', 'link_url', 'url', 'col_4', 'col_3'], '/products'),
-          cta_text: cta,
-          button_text: cta,
-          position: numVal(pickVal(o, ['sort_order', 'position', 'order', 'col_6', 'col_4'], String(idx + 1)), idx + 1),
-          status: pickVal(o, ['status', 'col_7', 'col_5'], 'Active')
+          image_url: img,
+          link_url: link,
+          link: link,
+          sort_order: order,
+          position: order,
+          status: status,
+          created_at: createdAt
         };
       },
       afterSave: () => {
@@ -11866,6 +11988,14 @@ installAdminOrdersVisitorsCustomersReviewsUpgrade();
           </div>
         </div>
 
+        <div class="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <label class="font-bold text-slate-800 dark:text-white text-[11px]">অথবা সরাসরি পেস্ট করুন (${schema.headers.join(' | ')})</label>
+            <button type="button" onclick="window.handleUniversalBulkTextParse && window.handleUniversalBulkTextParse('${moduleKey}')" class="btn-secondary py-1 px-2.5 text-[10px] font-bold">রিড ও প্রিভিউ</button>
+          </div>
+          <textarea id="universal-bulk-paste-input" rows="3" placeholder="${schema.headers.join(' | ')}" class="form-control text-[11px] w-full p-2 rounded-xl font-mono"></textarea>
+        </div>
+
         <div id="universal-bulk-preview-box" class="max-h-56 overflow-y-auto"></div>
 
         <div class="flex items-center justify-end gap-2 pt-2 border-t">
@@ -11885,18 +12015,80 @@ installAdminOrdersVisitorsCustomersReviewsUpgrade();
     window.exportGenericCsv(schema.sampleName, schema.headers, schema.sampleRows);
   };
 
+  window.processUniversalBulkRows = function(rows, moduleKey) {
+    const schema = window.ADMIN_BULK_SCHEMAS[moduleKey];
+    if (!schema || !rows || rows.length === 0) {
+      if (window.toast && window.toast.error) window.toast.error('কোনো বৈধ ডাটা পাওয়া যায়নি।', 'ত্রুটি');
+      return;
+    }
+
+    const firstRow = rows[0] || [];
+    const firstRowStr = firstRow.join(' ').toLowerCase();
+    const headerHints = [...schema.headers.map(h => h.toLowerCase()), 'banner_id', 'image_url', 'sort_order', 'created_at', 'id', 'name', 'title', 'category', 'brand', 'mobile', 'phone', 'date', 'amount', 'type', 'slug'];
+    const hasHeader = headerHints.some(h => firstRowStr.includes(h));
+    const colKeys = hasHeader
+      ? firstRow.map((h, ci) => String(h || `col_${ci}`).trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_|_$/g, ''))
+      : [];
+    const dataRows = hasHeader ? rows.slice(1) : rows;
+
+    const mapped = dataRows
+      .filter(r => r.some(c => String(c || '').trim() !== ''))
+      .map((r, i) => {
+        const obj = {};
+        r.forEach((cellVal, ci) => {
+          const val = String(cellVal ?? '').trim();
+          obj[`col_${ci}`] = val;
+          if (hasHeader && colKeys[ci]) {
+            obj[colKeys[ci]] = val;
+            obj[String(firstRow[ci] || '').trim().toLowerCase()] = val;
+          }
+        });
+        return schema.mapRow(r, i, obj);
+      });
+
+    window.__universalBulkParsed = mapped;
+    const prevBox = document.getElementById('universal-bulk-preview-box');
+    const saveBtn = document.getElementById('btn-universal-bulk-save');
+    if (prevBox) {
+      const previewCols = mapped[0] ? Object.keys(mapped[0]).filter(k => k !== 'id' && k !== 'link' && k !== 'position').slice(0, 7) : schema.headers.slice(0, 7);
+      prevBox.innerHTML = `
+        <div class="p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 space-y-2">
+          <div class="font-bold text-emerald-700 dark:text-emerald-300">✅ মোট ${mapped.length} টি রেকর্ড সঠিকভাবে রিড হয়েছে!</div>
+          <div class="overflow-x-auto border rounded-xl bg-white dark:bg-slate-900">
+            <table class="w-full text-left text-[11px]">
+              <thead class="bg-slate-100 dark:bg-slate-800 text-[10px]">
+                <tr>${previewCols.map(h => `<th class="p-2">${h}</th>`).join('')}</tr>
+              </thead>
+              <tbody class="divide-y">
+                ${mapped.slice(0, 15).map(m => `<tr>${previewCols.map(k => `<td class="p-2 truncate max-w-[140px]">${String(m[k] ?? '')}</td>`).join('')}</tr>`).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+    if (saveBtn && mapped.length > 0) {
+      saveBtn.classList.remove('hidden');
+    }
+  };
+
+  window.handleUniversalBulkTextParse = function(moduleKey) {
+    const raw = document.getElementById('universal-bulk-paste-input')?.value || '';
+    if (!raw.trim()) return;
+    const rows = window.parseCsvLinesToRows(raw);
+    window.processUniversalBulkRows(rows, moduleKey);
+  };
+
   window.handleUniversalBulkFileSelect = async function(fileInput, moduleKey) {
     const file = fileInput?.files?.[0];
     const schema = window.ADMIN_BULK_SCHEMAS[moduleKey];
     if (!file || !schema) return;
-    if (window.toast && window.toast.info) window.toast.info(`${file.name} পড়া হচ্ছে...`, 'প্রসেসিং');
+    if (window.toast && window.toast.info) window.toast.info(`${file.name} পড়া হচ্ছে...`, 'প্রসেসিং');
 
     const rows = await window.parseAnyBulkUploadFile(file);
-    if (!rows || rows.length === 0) {
-      if (window.toast && window.toast.error) window.toast.error('ফাইল থেকে কোনো ডাটা পাওয়া যায়নি।', 'ত্রুটি');
-      return;
-    }
-
+    window.processUniversalBulkRows(rows, moduleKey);
+    if (fileInput) fileInput.value = '';
+    return;
     const firstRow = rows[0] || [];
     const firstRowStr = firstRow.join(' ').toLowerCase();
     const headerHints = [...schema.headers.map(h => h.toLowerCase()), 'id', 'name', 'title', 'category', 'brand', 'mobile', 'phone', 'date', 'amount', 'type', 'slug'];
