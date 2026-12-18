@@ -160,6 +160,115 @@ async def dispatch_capi_event(env, payload: dict, client_ip: str = '127.0.0.1', 
     return {'success': True, 'status': 'success', 'event_id': event_id, 'event_name': event_name, 'engine': 'cloudflare_python_capi'}
 
 
+def _norm_phone(val):
+    digits = re.sub(r'\D', '', str(val or ''))
+    if len(digits) == 13 and digits.startswith('880'):
+        digits = digits[2:]
+    elif len(digits) > 11 and digits.startswith('88'):
+        digits = digits[2:]
+    if len(digits) >= 11:
+        return digits[-11:]
+    return digits
+
+def _norm_email(val):
+    e = str(val or '').strip().lower()
+    return e if '@' in e else ''
+
+def _record_phone_email_match(rec, norm_p, norm_e):
+    if not isinstance(rec, dict):
+        return False, None
+    rec_phones = {_norm_phone(rec.get(k)) for k in ('phone', 'mobile', 'Mobile', 'Phone') if rec.get(k)}
+    rec_phones.discard('')
+    if norm_p and norm_p in rec_phones:
+        return True, 'phone'
+    rec_emails = {_norm_email(rec.get(k)) for k in ('email', 'mail', 'Mail', 'Email') if rec.get(k)}
+    rec_emails.discard('')
+    if norm_e and norm_e in rec_emails:
+        return True, 'email'
+    return False, None
+
+def _record_ident_match(rec, raw_ident, norm_p, norm_e):
+    if not isinstance(rec, dict):
+        return False
+    low = str(raw_ident or '').strip().lower()
+    matched, _ = _record_phone_email_match(rec, norm_p, norm_e)
+    if matched:
+        return True
+    for k in ('user_id', 'User_ID', 'shop_id', 'Shop_ID', 'customer_id', 'Customer_ID', 'user_name', 'id'):
+        v = str(rec.get(k) or '').strip().lower()
+        if low and v and v == low:
+            return True
+    return False
+
+_ROLE_COLLECTIONS = [
+    ('customers', 'CUSTOMER', 'কাস্টমার'),
+    ('resellers', 'RESELLER', 'রিসেলার'),
+    ('wholesalers', 'WHOLESALER', 'হোলসেলার'),
+    ('admin_worker', 'ADMIN', 'অ্যাডমিন/কর্মী'),
+]
+
+async def _find_account_across_roles(env, norm_p, norm_e):
+    for r_col, r_code, r_bn in _ROLE_COLLECTIONS:
+        seed = DEFAULT_ADMIN_WORKER if r_col == 'admin_worker' else DEFAULT_SEEDS.get(r_col, [])
+        rows = await read_cache(env, r_col, seed)
+        if not isinstance(rows, list):
+            continue
+        for rec in rows:
+            ok, match_field = _record_phone_email_match(rec, norm_p, norm_e)
+            if ok:
+                return r_col, r_code, r_bn, match_field, rec
+    return None, None, None, None, None
+
+def _sanitize_user_out(rec, expected_role):
+    clean = {k: v for k, v in rec.items() if k not in ('password', 'Password', 'password_hash')}
+    clean['account_type'] = expected_role
+    return clean
+
+async def _handle_strict_portal_login(env, col, expected_role, role_bn, payload, salt_prefix):
+    raw_ident = str(payload.get('identifier') or payload.get('phone') or payload.get('mobile') or payload.get('email') or payload.get('mail') or payload.get('username') or payload.get('user_id') or '').strip()
+    pw = str(payload.get('password') or '').strip()
+    if not raw_ident:
+        return {'status': 'error', 'success': False, 'message': 'অনুগ্রহ করে মোবাইল নম্বর বা ইমেইল প্রদান করুন।'}
+    if not pw:
+        return {'status': 'error', 'success': False, 'message': 'অনুগ্রহ করে পাসওয়ার্ড প্রদান করুন।'}
+
+    norm_p = _norm_phone(raw_ident) if not '@' in raw_ident else ''
+    norm_e = _norm_email(raw_ident)
+    rows = await read_cache(env, col, DEFAULT_SEEDS.get(col, []))
+    if not isinstance(rows, list):
+        rows = []
+
+    found = None
+    for rec in rows:
+        if _record_ident_match(rec, raw_ident, norm_p, norm_e):
+            found = rec
+            break
+
+    if not found:
+        other_col, other_code, other_bn, _, _ = await _find_account_across_roles(env, norm_p, norm_e)
+        if other_col and other_col != col:
+            return {
+                'status': 'error',
+                'success': False,
+                'message': f'এই মোবাইল নম্বর বা ইমেইল দিয়ে ইতিমধ্যে {other_bn} ({other_code}) অ্যাকাউন্ট খোলা আছে। আপনি শুধুমাত্র {other_bn} প্যানেলেই লগইন করতে পারবেন!'
+            }
+        return {
+            'status': 'error',
+            'success': False,
+            'message': f'এই মোবাইল নম্বর বা ইমেইল দিয়ে কোনো {role_bn} অ্যাকাউন্ট পাওয়া যায়নি। অনুগ্রহ করে সঠিক তথ্য দিন অথবা রেজিস্ট্রেশন করুন।'
+        }
+
+    stored_pw = found.get('password_hash') or found.get('password') or found.get('Password') or ''
+    if stored_pw:
+        if not _verify_password(pw, stored_pw, salt_prefix):
+            return {'status': 'error', 'success': False, 'message': 'পাসওয়ার্ড সঠিক নয়! অনুগ্রহ করে সঠিক পাসওয়ার্ড দিন।'}
+    else:
+        return {'status': 'error', 'success': False, 'message': 'এই অ্যাকাউন্টের পাসওয়ার্ড সেট করা নেই। অ্যাডমিনের সাথে যোগাযোগ করুন।'}
+
+    user_out = _sanitize_user_out(found, expected_role)
+    return {'status': 'success', 'success': True, 'user': user_out, 'data': user_out}
+
+
 async def handle_api_request(request, env, parsed_url):
     from workers import Response, fetch
 
@@ -596,20 +705,14 @@ async def handle_api_request(request, env, parsed_url):
             rows = await delete_collection_item(env, 'incomplete_orders', payload, ['order_id', 'phone', 'id'])
             response = {'status': 'success', 'success': True, 'items': rows}
 
-        elif action == 'customers/login':
-            ident = str(payload.get('phone') or payload.get('email') or payload.get('username') or '').strip().lower()
-            pw = str(payload.get('password') or '').strip()
-            custs = await read_cache(env, 'customers', [])
+        elif action in ('customers/login', 'resellers/login', 'wholesalers/login'):
             salt_prefix = get_env_var(env, 'SALT_PREFIX', 'DCBD_SEC_2026_SALT::')
-            found = None
-            for c in custs:
-                if not isinstance(c, dict):
-                    continue
-                if ident in (str(c.get('phone') or '').strip().lower(), str(c.get('mobile') or '').strip().lower(), str(c.get('email') or '').strip().lower(), str(c.get('mail') or '').strip().lower(), str(c.get('user_id') or '').strip().lower()):
-                    if not c.get('password') or _verify_password(pw, c.get('password'), salt_prefix):
-                        found = c
-                        break
-            response = {'status': 'success' if found else 'error', 'success': bool(found), 'user': found}
+            if action == 'customers/login':
+                response = await _handle_strict_portal_login(env, 'customers', 'CUSTOMER', 'কাস্টমার', payload, salt_prefix)
+            elif action == 'resellers/login':
+                response = await _handle_strict_portal_login(env, 'resellers', 'RESELLER', 'রিসেলার', payload, salt_prefix)
+            else:
+                response = await _handle_strict_portal_login(env, 'wholesalers', 'WHOLESALER', 'হোলসেলার', payload, salt_prefix)
 
         elif action == 'settings/list':
             s = await get_site_settings(env)
@@ -725,8 +828,32 @@ async def handle_api_request(request, env, parsed_url):
                         rows = await upsert_collection_item(env, col, item, id_keys, seed)
                 response = {'status': 'success', 'success': True, 'items': rows, 'total': len(rows)}
             elif op in ('add', 'create', 'register', 'update', 'save', 'log', 'withdraw', 'send_order', 'add_complaint'):
-                rows = await upsert_collection_item(env, col, payload, id_keys, seed)
-                response = {'status': 'success', 'success': True, 'data': payload, 'items': rows}
+                if col in ('customers', 'resellers', 'wholesalers') and op in ('register', 'add', 'create'):
+                    norm_p = _norm_phone(payload.get('phone') or payload.get('mobile') or payload.get('Mobile') or payload.get('Phone'))
+                    norm_e = _norm_email(payload.get('email') or payload.get('mail') or payload.get('Mail') or payload.get('Email'))
+                    dup_col, dup_code, dup_bn, dup_field, _ = await _find_account_across_roles(env, norm_p, norm_e)
+                    if dup_col:
+                        field_bn = 'মোবাইল নম্বর' if dup_field == 'phone' else 'ইমেইল'
+                        response = {
+                            'status': 'error',
+                            'success': False,
+                            'message': f'এই {field_bn} দিয়ে ইতিমধ্যে একটি {dup_bn} ({dup_code}) অ্যাকাউন্ট খোলা আছে! একই মোবাইল নম্বর বা ইমেইল দিয়ে একাধিক অ্যাকাউন্ট করা যাবে না।'
+                        }
+                    else:
+                        role_map = {'customers': 'CUSTOMER', 'resellers': 'RESELLER', 'wholesalers': 'WHOLESALER'}
+                        clean_payload = {**payload, 'account_type': role_map[col]}
+                        if norm_p:
+                            clean_payload['phone'] = norm_p
+                            clean_payload['mobile'] = norm_p
+                        if norm_e:
+                            clean_payload['email'] = norm_e
+                            clean_payload['mail'] = norm_e
+                        rows = await upsert_collection_item(env, col, clean_payload, id_keys, seed)
+                        safe_out = _sanitize_user_out(clean_payload, role_map[col])
+                        response = {'status': 'success', 'success': True, 'data': safe_out, 'user': safe_out, 'items': rows}
+                else:
+                    rows = await upsert_collection_item(env, col, payload, id_keys, seed)
+                    response = {'status': 'success', 'success': True, 'data': payload, 'items': rows}
             elif op == 'delete':
                 rows = await delete_collection_item(env, col, payload, id_keys)
                 response = {'status': 'success', 'success': True, 'items': rows}
