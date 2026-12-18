@@ -713,33 +713,64 @@ function initAdminGlobalState() {
     const orders = Array.isArray(ordersList) ? ordersList : ((window.__adminState && window.__adminState.orders) || JSON.parse(localStorage.getItem('dcbd_sheet_orders') || '[]'));
     const ui = window.__ordersListUiState || { kpiKey: 'ALL' };
 
-    let totalAmt = 0;
-    let procCount = 0, procAmt = 0;
-    let shipCount = 0, shipAmt = 0;
-    let delivCount = 0, delivAmt = 0;
-    let unpaidCount = 0, unpaidAmt = 0;
-    let cancCount = 0, cancAmt = 0;
+    const stats = {
+      ALL: { c: 0, a: 0 },
+      ORDER_PLACED: { c: 0, a: 0 },
+      PROCESSING: { c: 0, a: 0 },
+      PACKING: { c: 0, a: 0 },
+      SHIPPED: { c: 0, a: 0 },
+      IN_COURIER: { c: 0, a: 0 },
+      DELIVERED: { c: 0, a: 0 },
+      SUCCESS: { c: 0, a: 0 },
+      RETURNED: { c: 0, a: 0 },
+      CANCELLED: { c: 0, a: 0 },
+      UNPAID_COD: { c: 0, a: 0 }
+    };
 
     orders.forEach(o => {
       const amt = Number(o.total_amount) || 0;
-      totalAmt += amt;
-      const grp = window.classifyOrderStatusGroup(o.order_status);
-      if (grp === 'PROCESSING') { procCount++; procAmt += amt; }
-      else if (grp === 'SHIPPED') { shipCount++; shipAmt += amt; }
-      else if (grp === 'DELIVERED') { delivCount++; delivAmt += amt; }
-      else if (grp === 'CANCELLED') { cancCount++; cancAmt += amt; }
-      if (window.isOrderUnpaidCod(o)) { unpaidCount++; unpaidAmt += amt; }
+      const st = String(o.order_status || 'Order Placed').trim().toLowerCase();
+      stats.ALL.c++; stats.ALL.a += amt;
+
+      if (st === 'order placed' || st === 'placed' || st === 'pending' || st === 'new') {
+        stats.ORDER_PLACED.c++; stats.ORDER_PLACED.a += amt;
+      } else if (st === 'processing') {
+        stats.PROCESSING.c++; stats.PROCESSING.a += amt;
+      } else if (st === 'packing') {
+        stats.PACKING.c++; stats.PACKING.a += amt;
+      } else if (st === 'shipped') {
+        stats.SHIPPED.c++; stats.SHIPPED.a += amt;
+      } else if (st === 'in courior' || st === 'in courier' || st === 'in transit' || st.includes('courier') || st.includes('courior')) {
+        stats.IN_COURIER.c++; stats.IN_COURIER.a += amt;
+      } else if (st === 'delivered') {
+        stats.DELIVERED.c++; stats.DELIVERED.a += amt;
+      } else if (st === 'success' || st === 'completed' || st === 'সফল') {
+        stats.SUCCESS.c++; stats.SUCCESS.a += amt;
+      } else if (st === 'returned' || st === 'return') {
+        stats.RETURNED.c++; stats.RETURNED.a += amt;
+      } else if (st === 'cancelled' || st === 'canceled' || st === 'failed' || st === 'বাতিল') {
+        stats.CANCELLED.c++; stats.CANCELLED.a += amt;
+      } else {
+        stats.ORDER_PLACED.c++; stats.ORDER_PLACED.a += amt;
+      }
+
+      if (window.isOrderUnpaidCod(o)) { stats.UNPAID_COD.c++; stats.UNPAID_COD.a += amt; }
     });
 
     const fmtAmt = n => '৳' + Math.round(n || 0).toLocaleString('en-IN');
 
     const cards = [
-      { key: 'ALL', status: '', label: 'সকল অর্ডার', sub: fmtAmt(totalAmt), count: orders.length, icon: '📋', color: 'text-slate-900 dark:text-white', badgeBg: 'bg-emerald-500/10 text-emerald-600' },
-      { key: 'PROCESSING', status: 'Processing', label: 'প্রসেসিং / পেন্ডিং', sub: fmtAmt(procAmt), count: procCount, icon: '⏳', color: 'text-amber-600', badgeBg: 'bg-amber-500/10 text-amber-600' },
-      { key: 'SHIPPED', status: 'Shipped', label: 'কুরিয়ারে / শিপিং', sub: fmtAmt(shipAmt), count: shipCount, icon: '🚚', color: 'text-indigo-600', badgeBg: 'bg-indigo-500/10 text-indigo-600' },
-      { key: 'DELIVERED', status: 'Delivered', label: 'সফল ডেলিভারি', sub: fmtAmt(delivAmt), count: delivCount, icon: '✓', color: 'text-emerald-600', badgeBg: 'bg-emerald-500/15 text-emerald-600' },
-      { key: 'UNPAID_COD', status: 'UNPAID_COD', label: 'পেমেন্ট বকেয়া / COD', sub: fmtAmt(unpaidAmt), count: unpaidCount, icon: '💳', color: 'text-sky-600', badgeBg: 'bg-sky-500/10 text-sky-600' },
-      { key: 'CANCELLED', status: 'Cancelled', label: 'বাতিল ও রিটার্ন', sub: fmtAmt(cancAmt), count: cancCount, icon: '✕', color: 'text-rose-600', badgeBg: 'bg-rose-500/10 text-rose-600' }
+      { key: 'ALL', status: '', label: 'সকল অর্ডার', sub: fmtAmt(stats.ALL.a), count: stats.ALL.c, icon: '📋', color: 'text-slate-900 dark:text-white', badgeBg: 'bg-emerald-500/10 text-emerald-600' },
+      { key: 'ORDER_PLACED', status: 'Order Placed', label: 'Order Placed', sub: fmtAmt(stats.ORDER_PLACED.a), count: stats.ORDER_PLACED.c, icon: '🆕', color: 'text-blue-600', badgeBg: 'bg-blue-500/10 text-blue-600' },
+      { key: 'PROCESSING', status: 'Processing', label: 'Processing', sub: fmtAmt(stats.PROCESSING.a), count: stats.PROCESSING.c, icon: '⏳', color: 'text-amber-600', badgeBg: 'bg-amber-500/10 text-amber-600' },
+      { key: 'PACKING', status: 'Packing', label: 'Packing', sub: fmtAmt(stats.PACKING.a), count: stats.PACKING.c, icon: '📦', color: 'text-orange-600', badgeBg: 'bg-orange-500/10 text-orange-600' },
+      { key: 'SHIPPED', status: 'Shipped', label: 'Shipped', sub: fmtAmt(stats.SHIPPED.a), count: stats.SHIPPED.c, icon: '🚀', color: 'text-indigo-600', badgeBg: 'bg-indigo-500/10 text-indigo-600' },
+      { key: 'IN_COURIER', status: 'In Courior', label: 'In Courier', sub: fmtAmt(stats.IN_COURIER.a), count: stats.IN_COURIER.c, icon: '🚚', color: 'text-violet-600', badgeBg: 'bg-violet-500/10 text-violet-600' },
+      { key: 'DELIVERED', status: 'Delivered', label: 'Delivered', sub: fmtAmt(stats.DELIVERED.a), count: stats.DELIVERED.c, icon: '✓', color: 'text-emerald-600', badgeBg: 'bg-emerald-500/15 text-emerald-600' },
+      { key: 'SUCCESS', status: 'Success', label: 'Success', sub: fmtAmt(stats.SUCCESS.a), count: stats.SUCCESS.c, icon: '🏆', color: 'text-teal-600', badgeBg: 'bg-teal-500/10 text-teal-600' },
+      { key: 'RETURNED', status: 'Returned', label: 'Returned', sub: fmtAmt(stats.RETURNED.a), count: stats.RETURNED.c, icon: '↩', color: 'text-fuchsia-600', badgeBg: 'bg-fuchsia-500/10 text-fuchsia-600' },
+      { key: 'CANCELLED', status: 'Cancelled', label: 'Cancelled', sub: fmtAmt(stats.CANCELLED.a), count: stats.CANCELLED.c, icon: '✕', color: 'text-rose-600', badgeBg: 'bg-rose-500/10 text-rose-600' },
+      { key: 'UNPAID_COD', status: 'UNPAID_COD', label: 'বকেয়া / COD', sub: fmtAmt(stats.UNPAID_COD.a), count: stats.UNPAID_COD.c, icon: '💳', color: 'text-sky-600', badgeBg: 'bg-sky-500/10 text-sky-600' }
     ];
 
     return cards.map(c => `
@@ -3313,14 +3344,16 @@ window.openBulkSelectedProductsModal = function(mode) {
       if (target) {
         if (target === 'unpaid_cod') {
           stMatch = rowPay !== 'paid' && rowGrp !== 'DELIVERED' && rowGrp !== 'CANCELLED';
-        } else if (target === 'processing') {
-          stMatch = rowGrp === 'PROCESSING';
-        } else if (target === 'shipped') {
-          stMatch = rowGrp === 'SHIPPED';
-        } else if (target === 'delivered') {
-          stMatch = rowGrp === 'DELIVERED';
+        } else if (target === 'order placed') {
+          stMatch = rowSt === 'order placed' || rowSt === 'placed' || rowSt === 'pending' || rowSt === 'new' || !rowSt;
+        } else if (target === 'in courior' || target === 'in courier') {
+          stMatch = rowSt === 'in courior' || rowSt === 'in courier' || rowSt === 'in transit' || rowSt.includes('courier') || rowSt.includes('courior');
+        } else if (target === 'success') {
+          stMatch = rowSt === 'success' || rowSt === 'completed' || rowSt === 'সফল';
+        } else if (target === 'returned') {
+          stMatch = rowSt === 'returned' || rowSt === 'return';
         } else if (target === 'cancelled') {
-          stMatch = rowGrp === 'CANCELLED';
+          stMatch = rowSt === 'cancelled' || rowSt === 'canceled' || rowSt === 'failed' || rowSt === 'বাতিল';
         } else {
           stMatch = rowSt === target;
         }
@@ -3371,11 +3404,16 @@ window.openBulkSelectedProductsModal = function(mode) {
     } else {
       const stLower = String(status || '').toLowerCase();
       if (!stLower) ui.kpiKey = 'ALL';
+      else if (stLower === 'order placed') ui.kpiKey = 'ORDER_PLACED';
       else if (stLower === 'processing') ui.kpiKey = 'PROCESSING';
+      else if (stLower === 'packing') ui.kpiKey = 'PACKING';
       else if (stLower === 'shipped') ui.kpiKey = 'SHIPPED';
+      else if (stLower === 'in courior' || stLower === 'in courier') ui.kpiKey = 'IN_COURIER';
       else if (stLower === 'delivered') ui.kpiKey = 'DELIVERED';
-      else if (stLower === 'unpaid_cod') ui.kpiKey = 'UNPAID_COD';
+      else if (stLower === 'success') ui.kpiKey = 'SUCCESS';
+      else if (stLower === 'returned') ui.kpiKey = 'RETURNED';
       else if (stLower === 'cancelled') ui.kpiKey = 'CANCELLED';
+      else if (stLower === 'unpaid_cod') ui.kpiKey = 'UNPAID_COD';
     }
 
     document.querySelectorAll('#page-orders-all .order-status-pill').forEach(b => {

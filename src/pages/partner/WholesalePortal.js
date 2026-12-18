@@ -1334,7 +1334,7 @@ if (typeof window !== 'undefined' && !window.__dcbdWholesalePortalInit) {
   };
 
   // 11. Instant Wholesaler Auth Handler (9 Sequential Fields for Register + Fast Login)
-  window.handleWholesaleAuth = function(e) {
+  window.handleWholesaleAuth = async function(e) {
     if (e && e.preventDefault) e.preventDefault();
     if (e && e.stopPropagation) e.stopPropagation();
     if (e && e.stopImmediatePropagation) e.stopImmediatePropagation();
@@ -1363,45 +1363,30 @@ if (typeof window !== 'undefined' && !window.__dcbdWholesalePortalInit) {
     }
 
     if (!isRegister) {
-      const savedWholesalers = loadWholesaleLocal('dcbd_wholesalers', []);
-      const matched = savedWholesalers.find(w =>
-        String(w.mobile || w.phone || '').trim() === phone ||
-        String(w.user_id || w.User_ID || '').trim().toLowerCase() === phone.toLowerCase() ||
-        String(w.shop_id || w.Shop_ID || '').trim().toLowerCase() === phone.toLowerCase()
-      );
-
-      const loginProfile = matched || {
-        shop_id: 'WHS-408210',
-        Shop_ID: 'WHS-408210',
-        shop_logo: '',
-        Shop_logo: '',
-        name: 'পাইকারি ক্রেতা',
-        Name: 'পাইকারি ক্রেতা',
-        mobile: phone,
-        Mobile: phone,
-        phone: phone,
-        mail: '',
-        Mail: '',
-        address: 'বাংলাদেশ',
-        Address: 'বাংলাদেশ',
-        shop_name: 'পাইকারি বাণিজ্য প্রতিষ্ঠান',
-        Shop_Name: 'পাইকারি বাণিজ্য প্রতিষ্ঠান',
-        user_id: phone,
-        User_ID: phone,
-        account_type: 'WHOLESALER'
-      };
-
-      if (typeof window !== 'undefined' && window.history) {
-        window.history.pushState({}, '', '/wholesaler/dashboard');
+      if (!pass || pass.length < 4) {
+        showError('অনুগ্রহ করে সঠিক পাসওয়ার্ড প্রদান করুন (কমপক্ষে ৪ অক্ষর)।');
+        return;
       }
-      authStore.setUser({ ...loginProfile, account_type: 'WHOLESALER' }, 'TOKEN-WHOLE-' + Date.now(), 'WHOLESALER');
-      window.enforceWholesaleCartRules(true);
-
-      setTimeout(() => {
-        try {
-          apiClient.request("wholesalers/login", { phone, mobile: phone, password: pass, account_type: 'WHOLESALER' }).catch(() => {});
-        } catch (err) {}
-      }, 10);
+      try {
+        const res = await apiClient.request("wholesalers/login", { identifier: phone, phone, mobile: phone, password: pass, account_type: 'WHOLESALER' });
+        if (!res || !res.success) {
+          showError(res?.message || 'এই নম্বর/ইমেইল দিয়ে কোনো হোলসেলার অ্যাকাউন্ট পাওয়া যায়নি বা পাসওয়ার্ড সঠিক নয়।');
+          return;
+        }
+        const loginProfile = res.user || res.data;
+        if (!loginProfile || String(loginProfile.account_type || 'WHOLESALER').toUpperCase() !== 'WHOLESALER') {
+          showError('এই অ্যাকাউন্টটি হোলসেলার প্যানেলের জন্য অনুমোদিত নয়।');
+          return;
+        }
+        if (errBox) errBox.classList.add('hidden');
+        if (typeof window !== 'undefined' && window.history) {
+          window.history.pushState({}, '', '/wholesaler/dashboard');
+        }
+        authStore.setUser({ ...loginProfile, account_type: 'WHOLESALER' }, 'TOKEN-WHOLE-' + Date.now(), 'WHOLESALER');
+        window.enforceWholesaleCartRules(true);
+      } catch (err) {
+        showError(err?.message || 'সার্ভারের সাথে সংযোগে সমস্যা হয়েছে।');
+      }
       return;
     }
 
@@ -1459,21 +1444,27 @@ if (typeof window !== 'undefined' && !window.__dcbdWholesalePortalInit) {
       account_type: 'WHOLESALER'
     };
 
-    const savedList = loadWholesaleLocal('dcbd_wholesalers', []);
-    savedList.unshift(payload);
-    saveWholesaleLocal('dcbd_wholesalers', savedList);
+    try {
+      const res = await apiClient.request("wholesalers/register", payload);
+      if (!res || !res.success) {
+        showError(res?.message || 'নিবন্ধন সম্পন্ন করা যায়নি। একই নম্বর বা ইমেইল দিয়ে ইতিমধ্যে অ্যাকাউন্ট থাকতে পারে।');
+        return;
+      }
+      const userObj = res.user || res.data || payload;
+      const savedList = loadWholesaleLocal('dcbd_wholesalers', []);
+      const normP = authStore.normalizePhone(phone);
+      const filtered = savedList.filter(w => authStore.normalizePhone(w.mobile || w.phone) !== normP);
+      filtered.unshift(userObj);
+      saveWholesaleLocal('dcbd_wholesalers', filtered);
 
-    if (typeof window !== 'undefined' && window.history) {
-      window.history.pushState({}, '', '/wholesaler/dashboard');
+      if (typeof window !== 'undefined' && window.history) {
+        window.history.pushState({}, '', '/wholesaler/dashboard');
+      }
+      authStore.setUser({ ...userObj, account_type: 'WHOLESALER' }, 'TOKEN-WHOLE-' + Date.now(), 'WHOLESALER');
+      window.enforceWholesaleCartRules(true);
+    } catch (err) {
+      showError(err?.message || 'সার্ভারের সাথে সংযোগে সমস্যা হয়েছে।');
     }
-    authStore.setUser(payload, 'TOKEN-WHOLE-' + Date.now(), 'WHOLESALER');
-    window.enforceWholesaleCartRules(true);
-
-    setTimeout(() => {
-      try {
-        apiClient.request("wholesalers/register", payload).catch(() => {});
-      } catch (err) {}
-    }, 10);
   };
 
   // Capture-Phase Form Submit Listener (Strictly scoped to #wholesale-auth-form and #checkout-form Partner guard)
@@ -1643,14 +1634,14 @@ export async function renderWholesalePortal(params = {}) {
     (pathname.includes('/login') ? 'login' : 'dashboard')
   );
 
-  // If already logged in as wholesaler and visiting login/register, redirect to dashboard
-  if (isLogged && (authStore.isWholesaler() || authStore.isAdmin()) && (currentView === 'login' || currentView === 'register')) {
+  const isWholesalerAuth = isLogged && authStore.isWholesaler();
+  if (isWholesalerAuth && (currentView === 'login' || currentView === 'register')) {
     if (typeof window !== 'undefined' && window.router) {
       setTimeout(() => window.router.navigate('/wholesaler/dashboard'), 10);
     }
   }
 
-  if (currentView === 'login' || currentView === 'register' || !isLogged) {
+  if (currentView === 'login' || currentView === 'register' || !isWholesalerAuth) {
     return renderWholesaleAuthView(currentView === 'register' ? 'register' : 'login');
   }
 

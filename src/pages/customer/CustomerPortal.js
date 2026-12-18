@@ -257,7 +257,7 @@ if (typeof window !== 'undefined' && !window.__dcbdCustomerPortalInit) {
 
 
 export async function renderCustomerPortal(params = {}) {
-  const isAuth = authStore.isAuthenticated();
+  const isAuth = authStore.isCustomer();
   const user = authStore.user || {};
   
   const pathname = (typeof window !== 'undefined' && window.location) ? window.location.pathname : '';

@@ -53,9 +53,7 @@ function getAdminNavSchema({
         { pageId: 'page-prod-out-stock', label: '🚫 আউট অব স্টক (০)', count: kpi.out_of_stock_count },
         { pageId: 'page-prod-error', label: '⚙️ ত্রুটিযুক্ত পণ্য' },
         { pageId: 'page-prod-brands', label: '🏷️ ব্র্যান্ড সমূহ', count: brands.length },
-        { pageId: 'page-prod-brand-add', label: '+ ব্র্যান্ড যুক্ত করুন' },
         { pageId: 'page-prod-variants', label: '🎨 কালার ও সাইজ' },
-        { pageId: 'page-prod-variant-add', label: '+ ভ্যারিয়েন্ট যুক্ত' },
         { pageId: 'page-prod-banners', label: '🖼️ ব্যানার CMS', count: banners.length },
         { pageId: 'page-prod-landing', label: '🚀 ল্যান্ডিং পেজ CMS' }
       ]
@@ -67,10 +65,6 @@ function getAdminNavSchema({
       items: [
         { pageId: 'page-orders-all', label: 'সকল অর্ডার তালিকা', count: orders.length },
         { pageId: 'page-orders-incomplete', label: '⚠️ অসম্পূর্ণ অর্ডার', count: incompleteOrders.length },
-        { pageId: 'page-orders-success', label: '✓ সফল ডেলিভারি', count: orders.filter(o => o.order_status === 'Delivered').length },
-        { pageId: 'page-orders-shipping', label: '🚚 কুরিয়ারে / শিপিং', count: orders.filter(o => o.order_status === 'Shipped' || o.order_status === 'Packing' || o.order_status === 'In Transit').length },
-        { pageId: 'page-orders-unpaid', label: '💳 পেমেন্ট বাকি (COD)', count: orders.filter(o => o.payment_status === 'Pending').length },
-        { pageId: 'page-orders-cancelled', label: '✕ বাতিল ও রিটার্ন', count: orders.filter(o => o.order_status === 'Cancelled').length },
         { pageId: 'page-orders-add', label: '+ নতুন অর্ডার এন্ট্রি' },
         { pageId: 'page-orders-visitors', label: '🟢 লাইভ ভিজিটর', count: kpi.live_viewers },
         { pageId: 'page-orders-customers', label: '👥 কাস্টমার ডাটাবেজ', count: customers.length },
@@ -129,7 +123,6 @@ function getAdminNavSchema({
       title: 'কুরিয়ার, ফ্রড ও পেমেন্ট',
       items: [
         { pageId: 'page-courier-list', label: 'কুরিয়ারসমূহ', count: couriers.length },
-        { pageId: 'page-courier-add', label: '+ কুরিয়ার এপিআই যুক্ত' },
         { pageId: 'page-courier-fraud', label: '🛡️ ফ্রড চেকার (Fraud)' },
         { pageId: 'page-courier-payments', label: '💳 অনলাইন পেমেন্টস', count: onlinePayments.length }
       ]

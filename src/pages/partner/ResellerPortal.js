@@ -540,7 +540,7 @@ if (typeof window !== 'undefined' && !window.__dcbdResellerPortalInit) {
   };
 
   // 13. Instant Reseller Login & Registration (0ms UI Response + Background Sheet Sync)
-  window.handleResellerAuth = function(e) {
+  window.handleResellerAuth = async function(e) {
     if (e && e.preventDefault) e.preventDefault();
     if (e && e.stopPropagation) e.stopPropagation();
     if (e && e.stopImmediatePropagation) e.stopImmediatePropagation();
@@ -569,46 +569,29 @@ if (typeof window !== 'undefined' && !window.__dcbdResellerPortalInit) {
     }
 
     if (!isRegister) {
-      const savedResellers = loadResellerLocal('dcbd_resellers', []);
-      const matched = savedResellers.find(r =>
-        String(r.mobile || r.phone || '').trim() === phone ||
-        String(r.user_id || r.User_ID || '').trim().toLowerCase() === phone.toLowerCase() ||
-        String(r.shop_id || r.Shop_ID || '').trim().toLowerCase() === phone.toLowerCase()
-      );
-
-      const loginProfile = matched || {
-        shop_id: 'SHOP-908210',
-        Shop_ID: 'SHOP-908210',
-        shop_logo: '',
-        name: 'রিসেলার পার্টনার',
-        Name: 'রিসেলার পার্টনার',
-        mobile: phone,
-        Mobile: phone,
-        phone: phone,
-        mail: '',
-        address: 'বাংলাদেশ',
-        shop_name: 'আমার রিসেলার শপ',
-        Shop_Name: 'আমার রিসেলার শপ',
-        nid_number: 'ভেরিফাইড',
-        date_of_birth: '',
-        trade_licence_no: '',
-        user_id: phone,
-        User_ID: phone,
-        account_type: 'RESELLER'
-      };
-
-      // Update URL first so authStore.setUser listener resolves '/reseller/dashboard' in a single pass
-      if (typeof window !== 'undefined' && window.history) {
-        window.history.pushState({}, '', '/reseller/dashboard');
+      if (!pass || pass.length < 4) {
+        showError('অনুগ্রহ করে সঠিক পাসওয়ার্ড প্রদান করুন (কমপক্ষে ৪ অক্ষর)।');
+        return;
       }
-      authStore.setUser({ ...loginProfile, account_type: 'RESELLER' }, 'TOKEN-RES-' + Date.now(), 'RESELLER');
-
-      // Fire background sync without blocking UI
-      setTimeout(() => {
-        try {
-          apiClient.request("resellers/login", { phone, mobile: phone, password: pass, account_type: 'RESELLER' }).catch(() => {});
-        } catch (err) {}
-      }, 10);
+      try {
+        const res = await apiClient.request("resellers/login", { identifier: phone, phone, mobile: phone, password: pass, account_type: 'RESELLER' });
+        if (!res || !res.success) {
+          showError(res?.message || 'এই নম্বর/ইমেইল দিয়ে কোনো রিসেলার অ্যাকাউন্ট পাওয়া যায়নি বা পাসওয়ার্ড সঠিক নয়।');
+          return;
+        }
+        const loginProfile = res.user || res.data;
+        if (!loginProfile || String(loginProfile.account_type || 'RESELLER').toUpperCase() !== 'RESELLER') {
+          showError('এই অ্যাকাউন্টটি রিসেলার প্যানেলের জন্য অনুমোদিত নয়।');
+          return;
+        }
+        if (errBox) errBox.classList.add('hidden');
+        if (typeof window !== 'undefined' && window.history) {
+          window.history.pushState({}, '', '/reseller/dashboard');
+        }
+        authStore.setUser({ ...loginProfile, account_type: 'RESELLER' }, 'TOKEN-RES-' + Date.now(), 'RESELLER');
+      } catch (err) {
+        showError(err?.message || 'সার্ভারের সাথে সংযোগে সমস্যা হয়েছে।');
+      }
       return;
     }
 
@@ -679,22 +662,26 @@ if (typeof window !== 'undefined' && !window.__dcbdResellerPortalInit) {
       account_type: 'RESELLER'
     };
 
-    const savedList = loadResellerLocal('dcbd_resellers', []);
-    savedList.unshift(payload);
-    saveResellerLocal('dcbd_resellers', savedList);
+    try {
+      const res = await apiClient.request("resellers/register", payload);
+      if (!res || !res.success) {
+        showError(res?.message || 'নিবন্ধন সম্পন্ন করা যায়নি। একই নম্বর বা ইমেইল দিয়ে ইতিমধ্যে অ্যাকাউন্ট থাকতে পারে।');
+        return;
+      }
+      const userObj = res.user || res.data || payload;
+      const savedList = loadResellerLocal('dcbd_resellers', []);
+      const normP = authStore.normalizePhone(phone);
+      const filtered = savedList.filter(r => authStore.normalizePhone(r.mobile || r.phone) !== normP);
+      filtered.unshift(userObj);
+      saveResellerLocal('dcbd_resellers', filtered);
 
-    // Update URL first so authStore.setUser listener resolves '/reseller/dashboard' in a single pass
-    if (typeof window !== 'undefined' && window.history) {
-      window.history.pushState({}, '', '/reseller/dashboard');
+      if (typeof window !== 'undefined' && window.history) {
+        window.history.pushState({}, '', '/reseller/dashboard');
+      }
+      authStore.setUser({ ...userObj, account_type: 'RESELLER' }, 'TOKEN-RES-' + Date.now(), 'RESELLER');
+    } catch (err) {
+      showError(err?.message || 'সার্ভারের সাথে সংযোগে সমস্যা হয়েছে।');
     }
-    authStore.setUser(payload, 'TOKEN-RES-' + Date.now(), 'RESELLER');
-
-    // Sync to Google Sheets in background without blocking
-    setTimeout(() => {
-      try {
-        apiClient.request("resellers/register", payload).catch(() => {});
-      } catch (err) {}
-    }, 10);
   };
 
   // Capture-Phase Form Submit Listener (Strictly scoped to #reseller-auth-form)
@@ -825,14 +812,14 @@ export async function renderResellerPortal(params = {}) {
     (pathname.includes('/login') ? 'login' : 'dashboard')
   );
 
-  // If already logged in as reseller and visiting login/register, redirect to dashboard
-  if (isLogged && (authStore.isReseller() || authStore.isAdmin()) && (currentView === 'login' || currentView === 'register')) {
+  const isResellerAuth = isLogged && authStore.isReseller();
+  if (isResellerAuth && (currentView === 'login' || currentView === 'register')) {
     if (typeof window !== 'undefined' && window.router) {
       setTimeout(() => window.router.navigate('/reseller/dashboard'), 10);
     }
   }
 
-  if (currentView === 'login' || currentView === 'register' || !isLogged) {
+  if (currentView === 'login' || currentView === 'register' || !isResellerAuth) {
     return renderResellerAuthView(currentView === 'register' ? 'register' : 'login');
   }
 

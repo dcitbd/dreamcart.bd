@@ -1021,8 +1021,8 @@ function attachEventListeners() {
           return;
         }
 
-        const userData = res.data || payload;
-        authStore.setUser(userData, 'TOKEN-CUST-' + Date.now(), 'CUSTOMER');
+        const userData = res.user || res.data || payload;
+        authStore.setUser({ ...userData, account_type: 'CUSTOMER' }, 'TOKEN-CUST-' + Date.now(), 'CUSTOMER');
 
         toast.show({
           type: 'success',
@@ -1045,63 +1045,7 @@ function attachEventListeners() {
       return;
     }
 
-    // C. Reseller Auth Form Submission
-    if (e.target.id === 'reseller-auth-form') {
-      e.preventDefault();
-      const form = e.target;
-      const isRegister = form.getAttribute('data-auth-mode') === 'register' || !!document.getElementById('r-shop');
-      const phone = document.getElementById('r-phone')?.value.trim();
-      const name = document.getElementById('r-name')?.value.trim() || 'রিসেলার পার্টনার';
-      const shop = document.getElementById('r-shop')?.value.trim() || 'রিসেলার শপ';
-
-      if (!phone) {
-        toast.show({ type: "error", title: "সতর্কতা", message: "মোবাইল নম্বর প্রদান করুন।" });
-        return;
-      }
-
-      const payload = { name, shop_name: shop, mobile: phone, phone, account_type: 'RESELLER' };
-      await apiClient.request(isRegister ? "resellers/register" : "resellers/login", payload);
-      authStore.setUser(payload, 'TOKEN-RES-' + Date.now(), 'RESELLER');
-
-      toast.show({
-        type: "success",
-        title: isRegister ? "রিসেলার নিবন্ধন সফল!" : "রিসেলার পোর্টালে স্বাগতম!",
-        message: `স্বাগতম, ${name}! আপনার রিসেলার রেট এখন কার্যকর।`,
-        duration: 4000
-      });
-
-      router.navigate('/reseller/dashboard');
-      return;
-    }
-
-    // D. Wholesale Auth Form Submission
-    if (e.target.id === 'wholesale-auth-form') {
-      e.preventDefault();
-      const form = e.target;
-      const isRegister = form.getAttribute('data-auth-mode') === 'register' || !!document.getElementById('w-shop');
-      const phone = document.getElementById('w-phone')?.value.trim();
-      const name = document.getElementById('w-name')?.value.trim() || 'পাইকারি ক্রেতা';
-      const shop = document.getElementById('w-shop')?.value.trim() || 'পাইকারি প্রতিষ্ঠান';
-
-      if (!phone) {
-        toast.show({ type: "error", title: "সতর্কতা", message: "মোবাইল নম্বর প্রদান করুন।" });
-        return;
-      }
-
-      const payload = { name, shop_name: shop, mobile: phone, phone, account_type: 'WHOLESALER' };
-      await apiClient.request(isRegister ? "wholesalers/register" : "wholesalers/login", payload);
-      authStore.setUser(payload, 'TOKEN-WHOLE-' + Date.now(), 'WHOLESALER');
-
-      toast.show({
-        type: "success",
-        title: isRegister ? "হোলসেলার নিবন্ধন সফল!" : "হোলসেলার পোর্টালে স্বাগতম!",
-        message: `স্বাগতম, ${name}! পাইকারি রেট সক্রিয় হয়েছে।`,
-        duration: 4000
-      });
-
-      router.navigate('/wholesaler/dashboard');
-      return;
-    }
+    // C & D. Reseller / Wholesale auth forms are handled by dedicated capture-phase handlers in ResellerPortal.js & WholesalePortal.js
 
     // E. Admin / Worker Login Form Submission
     if (e.target.id === 'admin-login-form' || e.target.id === 'admin-auth-form') {

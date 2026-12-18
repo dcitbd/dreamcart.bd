@@ -77,26 +77,41 @@ class AuthStore {
     return !!this.token && !!this.user;
   }
 
+  normalizePhone(val) {
+    let digits = String(val || "").replace(/\D/g, "");
+    if (digits.length === 13 && digits.startsWith("880")) digits = digits.slice(2);
+    else if (digits.length > 11 && digits.startsWith("88")) digits = digits.slice(2);
+    return digits.length >= 11 ? digits.slice(-11) : digits;
+  }
+
+  normalizeEmail(val) {
+    const e = String(val || "").trim().toLowerCase();
+    return e.includes("@") ? e : "";
+  }
+
+  getStrictRole() {
+    if (!this.isAuthenticated()) return "GUEST";
+    return String(this.accountType || this.user?.account_type || "GUEST").toUpperCase();
+  }
+
+  canAccessPortal(requiredRole) {
+    return this.isAuthenticated() && this.getStrictRole() === String(requiredRole || "").toUpperCase();
+  }
+
   isCustomer() {
-    return this.isAuthenticated() && (this.accountType === "CUSTOMER" || this.user?.account_type === "CUSTOMER");
+    return this.canAccessPortal("CUSTOMER");
   }
 
   isReseller() {
-    return this.isAuthenticated() && (this.accountType === "RESELLER" || this.user?.account_type === "RESELLER");
+    return this.canAccessPortal("RESELLER");
   }
 
   isWholesaler() {
-    return this.isAuthenticated() && (this.accountType === "WHOLESALER" || this.user?.account_type === "WHOLESALER");
+    return this.canAccessPortal("WHOLESALER");
   }
 
   isAdmin() {
-    return this.isAuthenticated() && (
-      this.accountType === "ADMIN" ||
-      this.user?.account_type === "ADMIN" ||
-      this.user?.role === "Full Access" ||
-      this.user?.role === "SUPER_ADMIN" ||
-      this.user?.worker_type === "Admin"
-    );
+    return this.canAccessPortal("ADMIN");
   }
 
   getAccountType() {

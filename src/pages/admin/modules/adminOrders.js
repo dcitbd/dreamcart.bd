@@ -92,7 +92,7 @@ export function renderOrdersModule({ orders, incompleteOrders, customers, review
           </div>
         </div>
 
-        <!-- Interactive Digital Card Counter Filters (6 Cards) -->
+        <!-- Interactive Digital Card Counter Filters (All Order Statuses) -->
         <div id="admin-orders-kpi-cards" class="dc-orders-kpi-grid">
           ${window.renderOrdersKpiCountersHtml ? window.renderOrdersKpiCountersHtml(orders) : ''}
         </div>
@@ -125,11 +125,16 @@ export function renderOrdersModule({ orders, incompleteOrders, customers, review
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-1 overflow-x-auto pb-0.5">
               <button type="button" data-pill-status="" class="order-status-pill active" onclick="window.filterOrderStatus('', this, 'ALL')">সকল</button>
+              <button type="button" data-pill-status="Order Placed" class="order-status-pill" onclick="window.filterOrderStatus('Order Placed', this, 'ORDER_PLACED')">Placed</button>
               <button type="button" data-pill-status="Processing" class="order-status-pill" onclick="window.filterOrderStatus('Processing', this, 'PROCESSING')">প্রসেসিং</button>
-              <button type="button" data-pill-status="Shipped" class="order-status-pill" onclick="window.filterOrderStatus('Shipped', this, 'SHIPPED')">কুরিয়ারে</button>
-              <button type="button" data-pill-status="Delivered" class="order-status-pill" onclick="window.filterOrderStatus('Delivered', this, 'DELIVERED')">সফল ডেলিভারি</button>
-              <button type="button" data-pill-status="UNPAID_COD" class="order-status-pill" onclick="window.filterOrderStatus('UNPAID_COD', this, 'UNPAID_COD')">বকেয়া/COD</button>
+              <button type="button" data-pill-status="Packing" class="order-status-pill" onclick="window.filterOrderStatus('Packing', this, 'PACKING')">প্যাকিং</button>
+              <button type="button" data-pill-status="Shipped" class="order-status-pill" onclick="window.filterOrderStatus('Shipped', this, 'SHIPPED')">শিপড</button>
+              <button type="button" data-pill-status="In Courior" class="order-status-pill" onclick="window.filterOrderStatus('In Courior', this, 'IN_COURIER')">কুরিয়ারে</button>
+              <button type="button" data-pill-status="Delivered" class="order-status-pill" onclick="window.filterOrderStatus('Delivered', this, 'DELIVERED')">ডেলিভারি</button>
+              <button type="button" data-pill-status="Success" class="order-status-pill" onclick="window.filterOrderStatus('Success', this, 'SUCCESS')">সফল</button>
+              <button type="button" data-pill-status="Returned" class="order-status-pill" onclick="window.filterOrderStatus('Returned', this, 'RETURNED')">রিটার্ন</button>
               <button type="button" data-pill-status="Cancelled" class="order-status-pill" onclick="window.filterOrderStatus('Cancelled', this, 'CANCELLED')">বাতিল</button>
+              <button type="button" data-pill-status="UNPAID_COD" class="order-status-pill" onclick="window.filterOrderStatus('UNPAID_COD', this, 'UNPAID_COD')">বকেয়া/COD</button>
             </div>
             <div class="flex items-center gap-1 border-l pl-2">
               <button type="button" id="btn-orders-view-table" class="order-status-pill active" onclick="window.setOrdersListViewMode('table')" title="টেবিল ভিউ">📋 টেবিল</button>
